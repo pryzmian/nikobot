@@ -14,6 +14,8 @@ A Discord bot that chats with Google Gemini when you mention it and plays music.
   control buttons.
 - **Resilience**: NodeLink session resuming plus Redis-backed queues, so the music keeps playing through a bot
   restart.
+- **Idle disconnect**: the bot leaves `MUSIC_IDLE_TIMEOUT_MS` (default 3 minutes) after the queue ends. With Redis this
+  is a delayed BullMQ job per guild, so a pending timeout still fires after a restart.
 
 ## Getting started
 
@@ -55,6 +57,7 @@ src/
 │  └─ ui.ts, nowPlaying.ts Embeds, buttons, formatting
 ├─ worker.ts              Standalone chat worker entrypoint (`pnpm worker`)
 ├─ queues/chat.ts         BullMQ chat queue: dispatchers, worker, retry / rate-limit policy
+├─ queues/idle.ts         Idle-disconnect scheduler: BullMQ delayed jobs (Redis) or timers
 ├─ chatbot/               ChatService (Gemini), HistoryRepository port (Mongo / memory),
 │                         DiscordReplier (REST-only, so it works outside the gateway process)
 ├─ middlewares/           musicReady, inVoice, sameVoice, hasPlayer (passes the player via ctx.metadata)
@@ -115,16 +118,17 @@ messageCreate ─► rate limit ─► chatDispatcher.dispatch()
 
 ## Roadmap: improvements for long-term sustainability
 
-Already done in this rewrite: BullMQ chat queue with standalone workers, env validation, plugins with a lifecycle, a repository interface for chat history,
+Already done in this rewrite: BullMQ chat queue with standalone workers, idle disconnect as delayed jobs, env validation, plugins with a lifecycle, a repository interface for chat history,
 history capped atomically with `$push`/`$slice`, Redis queue persistence, rate limiting, typed custom events,
 centralized error and middleware-denial handling, Docker/Compose, CI (typecheck + lint + build), and a committed
 lockfile.
 
 Suggested next steps, highest impact first:
 
-1. **More BullMQ queues**: the chat queue is done. Next, use delayed jobs for idle disconnect (replacing the
-   in-process `setTimeout` in `queueEnd`), reminders and scheduled history pruning. Add a Bull Board dashboard for
-   owners.
+1. **More BullMQ queues**: the chat queue and idle disconnect are done. Next:
+   - Also schedule an idle disconnect when everyone leaves the voice channel (`voiceStateUpdate`).
+   - Reminders and scheduled history pruning (repeatable jobs).
+   - A Bull Board dashboard for owners.
 2. **Shared Redis cache adapter** (`@slipher/redis-adapter`)
    - Keep Seyfert's cache in Redis, so restarts are warm and several processes share one cache.
    - It's needed for item 3. Set `asyncCache: true` in `InternalOptions`.

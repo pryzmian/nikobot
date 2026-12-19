@@ -37,7 +37,9 @@ const schema = z.object({
     NODELINK_HOST: z.string().default('localhost'),
     NODELINK_PORT: z.coerce.number().int().positive().default(2333),
     NODELINK_PASSWORD: z.string().default('youshallnotpass'),
-    NODELINK_SECURE: bool
+    NODELINK_SECURE: bool,
+    /** How long the bot stays in voice after the queue ends before leaving. */
+    MUSIC_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000)
 });
 
 const parsed = schema.safeParse(process.env);

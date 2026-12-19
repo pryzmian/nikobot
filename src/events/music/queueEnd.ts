@@ -1,11 +1,8 @@
 import { createEvent } from 'seyfert';
 import { Emojis } from '../../constants';
+import { env } from '../../env';
 import { clearNowPlaying } from '../../music/nowPlaying';
 import { infoEmbed } from '../../music/ui';
-
-/** How long the bot waits in an empty queue before leaving the voice channel. */
-const IDLE_TIMEOUT_MS = 3 * 60_000;
-const idleTimers = new Map<string, NodeJS.Timeout>();
 
 export default createEvent({
     data: { name: 'queueEnd' },
@@ -20,16 +17,7 @@ export default createEvent({
                 .catch(() => null);
         }
 
-        clearTimeout(idleTimers.get(player.guildId));
-        idleTimers.set(
-            player.guildId,
-            setTimeout(async () => {
-                idleTimers.delete(player.guildId);
-                const current = client.music.getPlayer(player.guildId);
-                if (current && !current.destroyed && !current.queue.current && !current.playing) {
-                    await current.destroy().catch(() => null);
-                }
-            }, IDLE_TIMEOUT_MS).unref()
-        );
+        // Leave after MUSIC_IDLE_TIMEOUT_MS unless something starts playing (trackStart cancels it).
+        await client.musicIdle.schedule(player.guildId, env.MUSIC_IDLE_TIMEOUT_MS);
     }
 });

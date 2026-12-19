@@ -1,8 +1,10 @@
 import { type HoshimiOptions, SearchSources } from 'hoshimi';
-import { type Client, createPlugin } from 'seyfert';
+import { type Client, createPlugin, type UsingClient } from 'seyfert';
 import { env } from '../env';
+import { disconnectIfIdle } from '../music/idle';
 import { NikoHoshimi } from '../music/NikoHoshimi';
 import { RedisQueueStorage } from '../music/RedisQueueStorage';
+import { type IdleScheduler, QueuedIdleScheduler, TimerIdleScheduler } from '../queues/idle';
 import { infrastructurePlugin } from './infrastructure';
 
 /** `events.emit` is keyed by `CustomEvents`; the bridge forwards arbitrary Hoshimi event names. */
@@ -54,6 +56,19 @@ export const musicPlugin = createPlugin({
                 },
                 options
             );
-        }
+        },
+        /** Delayed "leave if still idle" jobs: BullMQ with Redis (survives restarts), timers without. */
+        musicIdle: (base): IdleScheduler =>
+            env.REDIS_URL
+                ? new QueuedIdleScheduler(env.REDIS_URL, (error) =>
+                      base.logger.error('[music] Idle job failed:', error)
+                  )
+                : new TimerIdleScheduler()
+    },
+    async setup(client) {
+        await client.musicIdle.start((guildId) => disconnectIfIdle(client as unknown as UsingClient, guildId));
+    },
+    async teardown(client) {
+        await client.musicIdle.close();
     }
 });
