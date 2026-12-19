@@ -9,6 +9,9 @@ A Discord bot that chats with Google Gemini when you mention it and plays music.
 - **Chatbot**: mention the bot (`@Niko what's a monad?`). Each server has its own history, stored in MongoDB and capped
   at the newest `CHATBOT_HISTORY_LIMIT` messages. Each user is rate-limited, using Redis when it's set up and memory otherwise.
   With Redis, replies go through a BullMQ queue (see below). `/history-reset` clears a server's history.
+- **Music from the chat**: the chatbot can join your voice channel and search, play, queue and control music
+  (`@Niko pon algo de Bad Bunny`, `@Niko búscame canciones de lofi`, `@Niko salta esta`, `@Niko baja el volumen a 30`).
+  See [Music tools](#music-tools-gemini-function-calling).
 - **Music**: `/play` (with search autocomplete), `/skip`, `/previous`, `/pause`, `/stop`, `/queue`, `/nowplaying`,
   `/volume`, `/loop`, `/shuffle`, `/seek`, `/autoplay`, `/filter`, `/lyrics`. The "Now playing" message has
   control buttons.
@@ -51,17 +54,20 @@ src/
 ├─ plugins/               Seyfert plugins = services with a lifecycle
 │  ├─ infrastructure.ts   MongoDB + Redis (client.redis), setup/teardown
 │  ├─ chatbot.ts          client.chatbot (ChatService), client.chatLimiter
-│  └─ music.ts            client.music (NikoHoshimi)
+│  └─ music.ts            client.music (NikoHoshimi), client.musicController, music tool worker
 ├─ music/
 │  ├─ NikoHoshimi.ts      Hoshimi subclass whose emit() forwards to Seyfert custom events
 │  ├─ RedisQueueStorage.ts QueueStorageAdapter backed by Redis
+│  ├─ MusicController.ts  /play's enqueue and the chatbot's music tools
 │  ├─ actions.ts          Player operations shared by commands and buttons
 │  └─ ui.ts, nowPlaying.ts Embeds, buttons, formatting
 ├─ worker.ts              Standalone chat worker entrypoint (`pnpm worker`)
 ├─ queues/chat.ts         BullMQ chat queue: dispatchers, worker, retry / rate-limit policy
+├─ queues/musicTools.ts   Music tool calls: in-process, or chat worker → bot over BullMQ
 ├─ queues/idle.ts         Idle-disconnect scheduler: BullMQ delayed jobs (Redis) or timers
 ├─ chatbot/               ChatService (Gemini), HistoryRepository port (Mongo / memory),
-│                         DiscordReplier (REST-only, so it works outside the gateway process)
+│                         DiscordReplier (REST-only, so it works outside the gateway process),
+│                         musicTools (Gemini function declarations)
 ├─ middlewares/           musicReady, inVoice, sameVoice, hasPlayer (passes the player via ctx.metadata)
 ├─ commands/              Slash commands (general/, music/, chatbot/)
 ├─ components/            Persistent button handlers
@@ -122,6 +128,27 @@ messageCreate ─► rate limit ─► chatDispatcher.dispatch()
 - **Scaling**: workers only need MongoDB, Redis, Gemini and the bot token (REST). They hold no gateway connection,
   so you can run as many as you like.
 - **Shutdown**: `worker.close()` lets in-flight replies finish before the process exits.
+### Music tools (Gemini function calling)
+
+The chatbot gets five tools (`src/chatbot/musicTools.ts`): `search_music`, `play_music`, `get_music_queue`,
+`control_music` (pause, resume, skip, previous, stop, shuffle) and `set_volume`. Gemini decides when to call them;
+the results go back to Gemini, which answers in the user's language.
+
+```
+chat worker ── Gemini: functionCall play_music ──► MusicToolPort
+                                                   ├─ same process: MusicController.runTool()
+                                                   └─ standalone worker: BullMQ "niko-music-tools" ──► bot ──► MusicController
+                                                                          (waits ≤ 20s for the result)
+```
+
+- Only the bot process holds voice connections, so a standalone chat worker sends tool calls to it through Redis
+  and waits for the answer. A call older than 20s (bot was down) is skipped instead of playing late.
+- The same rules as the slash commands apply: the user must be in a voice channel, and in the bot's channel when it
+  is already playing. `/play` and `play_music` share `MusicController.enqueue`.
+- Tools never throw; errors come back as `{ ok: false, message }` so Gemini can explain them. If Gemini fails after a
+  tool already ran, the reply is the tool's own message, so a job retry never queues the same song twice.
+- Up to 4 tool rounds per message (e.g. search, then play).
+
 - Redis must use `maxmemory-policy noeviction` (the Compose file sets it), or BullMQ can lose jobs.
 
 ## Roadmap: improvements for long-term sustainability
@@ -165,7 +192,6 @@ Suggested next steps, highest impact first:
     - Stream responses (`generateContentStream`) by editing the reply as it arrives.
     - Summarize old history instead of dropping it.
     - Use per-channel threads, and let the bot read replies to its own messages without a mention.
-    - Optional tool calling so the AI can queue songs ("play something chill").
 11. **Music UX**
     - Paginated `/queue` with buttons, `/remove`, `/move`, `/jump`, `/clear`.
     - Saved playlists per user (Mongo).

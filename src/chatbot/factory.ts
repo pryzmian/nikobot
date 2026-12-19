@@ -5,6 +5,7 @@ import { ChatService } from './ChatService';
 import { createDiscordReplier } from './DiscordReplier';
 import { describeGeminiError } from './geminiErrors';
 import { MongoHistoryRepository } from './HistoryRepository';
+import type { MusicToolPort } from './musicTools';
 
 /** Shared by the bot (`plugins/chatbot.ts`) and the standalone worker (`worker.ts`). */
 export function createChatService(logger: Pick<ChatJobDeps['logger'], 'warn' | 'info'>): ChatService {
@@ -22,8 +23,13 @@ export function createChatService(logger: Pick<ChatJobDeps['logger'], 'warn' | '
     });
 }
 
-export function createChatJobDeps(chatbot: ChatService, rest: ApiHandler, logger: ChatJobDeps['logger']): ChatJobDeps {
-    return { chatbot, discord: createDiscordReplier(rest), logger };
+export function createChatJobDeps(
+    chatbot: ChatService,
+    rest: ApiHandler,
+    logger: ChatJobDeps['logger'],
+    musicTools?: MusicToolPort
+): ChatJobDeps {
+    return { chatbot, discord: createDiscordReplier(rest), logger, musicTools };
 }
 
 export function chatWorkerOptions(redisUrl: string): ChatWorkerOptions {

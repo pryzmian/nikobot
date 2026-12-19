@@ -1,6 +1,8 @@
 import {
     ApiError,
     type Content,
+    FunctionCallingConfigMode,
+    type FunctionDeclaration,
     type GenerateContentResponse,
     GoogleGenAI,
     HarmBlockThreshold,
@@ -9,6 +11,18 @@ import {
 } from '@google/genai';
 import type { ChatTurn } from '../database/models/ChatHistory';
 import type { HistoryRepository } from './HistoryRepository';
+
+/** Functions Gemini may call during one reply (e.g. music), already bound to who asked and where. */
+export interface ChatToolbox {
+    declarations: FunctionDeclaration[];
+    /** Appended to the system instruction so the model knows when to use the tools. */
+    instruction: string;
+    /** Never throws: failures come back as a result the model can explain. */
+    execute(name: string, args: Record<string, unknown>): Promise<{ message: string } & Record<string, unknown>>;
+}
+
+/** Tool call → result → model, at most this many times per message. */
+const MAX_TOOL_ROUNDS = 4;
 
 export interface ChatServiceOptions {
     apiKey: string;
@@ -74,16 +88,48 @@ export class ChatService {
         });
     }
 
-    public async reply(guildId: string, author: ChatAuthor, prompt: string): Promise<ChatReply> {
+    public async reply(guildId: string, author: ChatAuthor, prompt: string, toolbox?: ChatToolbox): Promise<ChatReply> {
         const previous = await this.history.get(guildId);
         const userText = `${author.displayName}: ${prompt}`;
 
-        const contents = [...previous.map(toContent), { role: 'user', parts: [{ text: userText }] }];
-        const response = await this.generate(contents);
+        const contents: Content[] = [...previous.map(toContent), { role: 'user', parts: [{ text: userText }] }];
+        const toolMessages: string[] = [];
+        let text: string | undefined;
 
-        if (response.promptFeedback?.blockReason) return { ok: false, reason: 'blocked' };
+        for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+            let response: GenerateContentResponse;
+            try {
+                // On the last round calls are switched off, so the model has to answer in words.
+                response = await this.generate(contents, toolbox, round < MAX_TOOL_ROUNDS);
+            } catch (error) {
+                // A tool already ran (e.g. music started): don't throw, or the job retry would run it again.
+                if (toolMessages.length) break;
+                throw error;
+            }
 
-        const text = response.text?.trim();
+            if (response.promptFeedback?.blockReason) return { ok: false, reason: 'blocked' };
+
+            const calls = response.functionCalls;
+            const modelContent = response.candidates?.[0]?.content;
+            if (!toolbox || !calls?.length || !modelContent) {
+                text = response.text?.trim();
+                break;
+            }
+
+            // The model's turn goes back unchanged: it carries the thought signatures Gemini requires.
+            contents.push(modelContent);
+            const parts = [];
+            for (const call of calls) {
+                const name = call.name ?? '';
+                const result = await toolbox.execute(name, call.args ?? {});
+                toolMessages.push(result.message);
+                parts.push({ functionResponse: { id: call.id, name, response: result } });
+            }
+            contents.push({ role: 'user', parts });
+        }
+
+        // Tools ran but the model said nothing afterwards: report what the tools did.
+        if (!text && toolMessages.length) text = toolMessages.join('\n');
         if (!text) return { ok: false, reason: 'empty' };
 
         const now = new Date();
@@ -100,7 +146,11 @@ export class ChatService {
     }
 
     /** Tries the main model, then each fallback, moving on only for errors another model might not have. */
-    private async generate(contents: Content[]): Promise<GenerateContentResponse> {
+    private async generate(
+        contents: Content[],
+        toolbox?: ChatToolbox,
+        allowCalls = true
+    ): Promise<GenerateContentResponse> {
         const models = this.models;
         for (let i = 0; ; i++) {
             const model = models[i];
@@ -110,7 +160,21 @@ export class ChatService {
                     model,
                     contents,
                     config: {
-                        systemInstruction: SYSTEM_INSTRUCTION,
+                        systemInstruction: toolbox
+                            ? `${SYSTEM_INSTRUCTION} ${toolbox.instruction}`
+                            : SYSTEM_INSTRUCTION,
+                        ...(toolbox
+                            ? {
+                                  tools: [{ functionDeclarations: toolbox.declarations }],
+                                  toolConfig: {
+                                      functionCallingConfig: {
+                                          mode: allowCalls
+                                              ? FunctionCallingConfigMode.AUTO
+                                              : FunctionCallingConfigMode.NONE
+                                      }
+                                  }
+                              }
+                            : {}),
                         safetySettings: SAFETY_SETTINGS,
                         maxOutputTokens: this.options.maxOutputTokens ?? 1000,
                         ...(this.options.thinkingBudget === undefined

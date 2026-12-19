@@ -8,7 +8,7 @@ import { musicPlugin } from './plugins/music';
 import { onCommandRunError, onComponentRunError, onInternalError, onMiddlewaresError } from './utils/errors';
 import './music/types';
 
-const plugins = definePlugins(infrastructurePlugin, chatbotPlugin, musicPlugin);
+const plugins = definePlugins(infrastructurePlugin, musicPlugin, chatbotPlugin);
 
 const client = new Client({
     plugins,

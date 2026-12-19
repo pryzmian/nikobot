@@ -1,8 +1,9 @@
 import { ApiError } from '@google/genai';
 import { type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
-import type { ChatAuthor, ChatService } from '../chatbot/ChatService';
+import type { ChatAuthor, ChatService, ChatToolbox } from '../chatbot/ChatService';
 import type { ChatDiscordPort } from '../chatbot/DiscordReplier';
 import { describeGeminiError } from '../chatbot/geminiErrors';
+import { MUSIC_TOOL_DECLARATIONS, MUSIC_TOOL_INSTRUCTION, type MusicToolPort } from '../chatbot/musicTools';
 import { splitMessage } from '../utils/text';
 
 export const CHAT_QUEUE_NAME = 'niko-chat';
@@ -33,6 +34,8 @@ export type ChatJobResult = 'replied' | 'blocked' | 'empty';
 export interface ChatJobDeps {
     chatbot: ChatService;
     discord: ChatDiscordPort;
+    /** Lets the chatbot play music. Without it the chatbot can only talk. */
+    musicTools?: MusicToolPort;
     logger: { info(...args: unknown[]): void; warn(...args: unknown[]): void; error(...args: unknown[]): void };
 }
 
@@ -59,7 +62,7 @@ export async function processChatJob(
         let progress = data.progress;
 
         if (!progress) {
-            const reply = await deps.chatbot.reply(data.guildId, data.author, data.prompt);
+            const reply = await deps.chatbot.reply(data.guildId, data.author, data.prompt, musicToolbox(data, deps));
             progress = {
                 generated: reply.ok
                     ? { text: reply.text, result: 'replied' }
@@ -81,6 +84,29 @@ export async function processChatJob(
     } finally {
         stopTyping();
     }
+}
+
+/** The music tools, bound to the author of this message and its channel. */
+function musicToolbox(data: ChatJobData, deps: ChatJobDeps): ChatToolbox | undefined {
+    const tools = deps.musicTools;
+    if (!tools) return undefined;
+    return {
+        declarations: MUSIC_TOOL_DECLARATIONS,
+        instruction: MUSIC_TOOL_INSTRUCTION,
+        execute: async (name, args) => {
+            const context = {
+                guildId: data.guildId,
+                textChannelId: data.channelId,
+                userId: data.author.id,
+                displayName: data.author.displayName
+            };
+            const result = await tools.run({ name, args, context });
+            deps.logger.info(
+                `[chat] Tool ${name}(${JSON.stringify(args)}) → ${result.ok ? 'ok' : 'failed'}: ${result.message}`
+            );
+            return result;
+        }
+    };
 }
 
 /** Tells the user their message could not be answered. Never throws. */
