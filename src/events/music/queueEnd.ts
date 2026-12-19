@@ -18,6 +18,8 @@ export default createEvent({
         }
 
         // Leave after MUSIC_IDLE_TIMEOUT_MS unless something starts playing (trackStart cancels it).
-        await client.musicIdle.schedule(player.guildId, env.MUSIC_IDLE_TIMEOUT_MS);
+        // If the channel is already empty, the shorter "empty" timeout is pending: keep that one.
+        if (await player.data.get('aloneSince')) return;
+        await client.musicIdle.schedule(player.guildId, env.MUSIC_IDLE_TIMEOUT_MS, 'queueEnd');
     }
 });

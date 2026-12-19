@@ -39,7 +39,9 @@ const schema = z.object({
     NODELINK_PASSWORD: z.string().default('youshallnotpass'),
     NODELINK_SECURE: bool,
     /** How long the bot stays in voice after the queue ends before leaving. */
-    MUSIC_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000)
+    MUSIC_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
+    /** How long the bot stays (paused) in a voice channel with no humans before leaving. */
+    MUSIC_EMPTY_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000)
 });
 
 const parsed = schema.safeParse(process.env);

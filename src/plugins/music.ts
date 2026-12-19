@@ -66,7 +66,9 @@ export const musicPlugin = createPlugin({
                 : new TimerIdleScheduler()
     },
     async setup(client) {
-        await client.musicIdle.start((guildId) => disconnectIfIdle(client as unknown as UsingClient, guildId));
+        await client.musicIdle.start((guildId, reason) =>
+            disconnectIfIdle(client as unknown as UsingClient, guildId, reason)
+        );
     },
     async teardown(client) {
         await client.musicIdle.close();

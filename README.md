@@ -16,6 +16,8 @@ A Discord bot that chats with Google Gemini when you mention it and plays music.
   restart.
 - **Idle disconnect**: the bot leaves `MUSIC_IDLE_TIMEOUT_MS` (default 3 minutes) after the queue ends. With Redis this
   is a delayed BullMQ job per guild, so a pending timeout still fires after a restart.
+- **Empty channel**: when the last person leaves the bot's voice channel (other bots don't count), the bot pauses and
+  leaves after `MUSIC_EMPTY_TIMEOUT_MS` (default 1 minute). If someone rejoins first, it resumes.
 
 ## Getting started
 
@@ -64,7 +66,8 @@ src/
 ├─ commands/              Slash commands (general/, music/, chatbot/)
 ├─ components/            Persistent button handlers
 └─ events/
-   ├─ discord/            Gateway events: botReady, raw (voice → Hoshimi), messageCreate (chatbot)
+   ├─ discord/            Gateway events: botReady, raw (voice → Hoshimi), messageCreate (chatbot),
+   │                      voiceStateUpdate (empty-channel check)
    └─ music/              Hoshimi events, handled as Seyfert custom events
 ```
 
@@ -125,8 +128,7 @@ lockfile.
 
 Suggested next steps, highest impact first:
 
-1. **More BullMQ queues**: the chat queue and idle disconnect are done. Next:
-   - Also schedule an idle disconnect when everyone leaves the voice channel (`voiceStateUpdate`).
+1. **More BullMQ queues**: the chat queue, idle disconnect and empty-channel disconnect are done. Next:
    - Reminders and scheduled history pruning (repeatable jobs).
    - A Bull Board dashboard for owners.
 2. **Shared Redis cache adapter** (`@slipher/redis-adapter`)

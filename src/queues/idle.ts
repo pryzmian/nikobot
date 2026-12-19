@@ -1,9 +1,10 @@
 import { Queue, Worker } from 'bullmq';
+import type { IdleReason } from '../music/types';
 
 export const IDLE_QUEUE_NAME = 'niko-music-idle';
 
 /** Called when a guild's idle timeout fires. Must re-check the player: it may be playing again. */
-export type IdleHandler = (guildId: string) => Promise<void>;
+export type IdleHandler = (guildId: string, reason: IdleReason) => Promise<void>;
 
 /**
  * Schedules "leave the voice channel if still idle" per guild.
@@ -11,7 +12,7 @@ export type IdleHandler = (guildId: string) => Promise<void>;
  */
 export interface IdleScheduler {
     start(handler: IdleHandler): Promise<void>;
-    schedule(guildId: string, delayMs: number): Promise<void>;
+    schedule(guildId: string, delayMs: number, reason: IdleReason): Promise<void>;
     cancel(guildId: string): Promise<void>;
     close(): Promise<void>;
 }
@@ -25,11 +26,11 @@ export class TimerIdleScheduler implements IdleScheduler {
         this.handler = handler;
     }
 
-    public async schedule(guildId: string, delayMs: number): Promise<void> {
+    public async schedule(guildId: string, delayMs: number, reason: IdleReason): Promise<void> {
         await this.cancel(guildId);
         const timer = setTimeout(() => {
             this.timers.delete(guildId);
-            void this.handler?.(guildId);
+            void this.handler?.(guildId, reason);
         }, delayMs);
         this.timers.set(guildId, timer.unref());
     }
@@ -47,6 +48,7 @@ export class TimerIdleScheduler implements IdleScheduler {
 
 interface IdleJobData {
     guildId: string;
+    reason: IdleReason;
 }
 
 /**
@@ -75,7 +77,7 @@ export class QueuedIdleScheduler implements IdleScheduler {
     }
 
     public async start(handler: IdleHandler): Promise<void> {
-        this.worker = new Worker<IdleJobData>(IDLE_QUEUE_NAME, (job) => handler(job.data.guildId), {
+        this.worker = new Worker<IdleJobData>(IDLE_QUEUE_NAME, (job) => handler(job.data.guildId, job.data.reason), {
             connection: { url: this.redisUrl },
             concurrency: 5
         });
@@ -84,10 +86,10 @@ export class QueuedIdleScheduler implements IdleScheduler {
         await this.worker.waitUntilReady();
     }
 
-    public async schedule(guildId: string, delayMs: number): Promise<void> {
+    public async schedule(guildId: string, delayMs: number, reason: IdleReason): Promise<void> {
         // A job id that already exists makes `add` a no-op, so drop the old timeout first to restart the clock.
         await this.cancel(guildId);
-        await this.queue.add('idle-disconnect', { guildId }, { jobId: this.jobId(guildId), delay: delayMs });
+        await this.queue.add('idle-disconnect', { guildId, reason }, { jobId: this.jobId(guildId), delay: delayMs });
     }
 
     public async cancel(guildId: string): Promise<void> {
