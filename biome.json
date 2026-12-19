@@ -1,0 +1,10 @@
+{
+    "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+    "files": { "includes": ["src/**"] },
+    "formatter": { "indentStyle": "space", "indentWidth": 4, "lineWidth": 120 },
+    "javascript": {
+        "formatter": { "quoteStyle": "single", "trailingCommas": "none" },
+        "parser": { "unsafeParameterDecoratorsEnabled": true }
+    },
+    "linter": { "enabled": true, "rules": { "recommended": true, "style": { "useImportType": "off" } } }
+}

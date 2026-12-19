@@ -1,0 +1,59 @@
+import { type HoshimiOptions, SearchSources } from 'hoshimi';
+import { type Client, createPlugin } from 'seyfert';
+import { env } from '../env';
+import { NikoHoshimi } from '../music/NikoHoshimi';
+import { RedisQueueStorage } from '../music/RedisQueueStorage';
+import { infrastructurePlugin } from './infrastructure';
+
+/** `events.emit` is keyed by `CustomEvents`; the bridge forwards arbitrary Hoshimi event names. */
+type UntypedEmit = (name: string, ...args: readonly unknown[]) => Promise<void>;
+
+export const musicPlugin = createPlugin({
+    name: 'niko:music',
+    imports: [infrastructurePlugin],
+    client: {
+        music: (base): NikoHoshimi => {
+            // Plugin factories receive the base client type; this plugin only runs on the gateway client.
+            const client = base as unknown as Client<[]>;
+
+            const options: HoshimiOptions = {
+                nodes: [
+                    {
+                        id: 'nodelink-main',
+                        host: env.NODELINK_HOST,
+                        port: env.NODELINK_PORT,
+                        password: env.NODELINK_PASSWORD,
+                        secure: env.NODELINK_SECURE
+                    }
+                ],
+                defaultSearchSource: SearchSources.Youtube,
+                sendPayload: async (guildId, payload) => {
+                    await client.gateway.send(client.gateway.calculateShardId(guildId), payload);
+                },
+                nodeOptions: {
+                    // NodeLink keeps players alive for `timeout` seconds while the bot restarts.
+                    sessionOptions: { resumable: true, timeout: 60 }
+                },
+                queueOptions: {
+                    maxHistory: 25,
+                    autoPlay: false, // toggled per guild with /autoplay (player.data "enabledAutoplay")
+                    ...(base.redis ? { storage: new RedisQueueStorage(base.redis) } : {})
+                },
+                playerOptions: {
+                    onDisconnect: { autoDestroy: true },
+                    onError: { autoStop: false, autoDestroy: false }
+                }
+            };
+
+            return new NikoHoshimi(
+                {
+                    // Seyfert appends the client as the last argument of every custom event handler.
+                    emit: (event, args) => (client.events.emit as UntypedEmit).call(client.events, event, ...args),
+                    has: (event) => event in client.events.values,
+                    onError: (event, error) => client.logger.error(`[music] "${event}" handler failed:`, error)
+                },
+                options
+            );
+        }
+    }
+});

@@ -1,0 +1,46 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const csv = z
+    .string()
+    .optional()
+    .transform((value) =>
+        (value ?? '')
+            .split(',')
+            .map((part) => part.trim())
+            .filter(Boolean)
+    );
+
+const bool = z
+    .enum(['true', 'false', '1', '0'])
+    .optional()
+    .transform((value) => value === 'true' || value === '1');
+
+const schema = z.object({
+    NODE_ENV: z.enum(['development', 'production']).default('development'),
+    DISCORD_TOKEN: z.string().min(1, 'DISCORD_TOKEN is required'),
+    OWNER_IDS: csv,
+
+    GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
+    GEMINI_MODEL: z.string().default('gemini-flash-latest'),
+    CHATBOT_HISTORY_LIMIT: z.coerce.number().int().positive().default(30),
+
+    MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
+    REDIS_URL: z.string().optional(),
+
+    NODELINK_HOST: z.string().default('localhost'),
+    NODELINK_PORT: z.coerce.number().int().positive().default(2333),
+    NODELINK_PASSWORD: z.string().default('youshallnotpass'),
+    NODELINK_SECURE: bool
+});
+
+const parsed = schema.safeParse(process.env);
+
+if (!parsed.success) {
+    console.error(`Invalid environment configuration:\n${z.prettifyError(parsed.error)}`);
+    process.exit(1);
+}
+
+/** Validated, typed environment. Import this instead of reading `process.env` directly. */
+export const env = parsed.data;
+export type Env = typeof env;

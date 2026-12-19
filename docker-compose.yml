@@ -1,0 +1,39 @@
+# Local stack: `docker compose up -d mongo redis nodelink`, then `pnpm dev`.
+# Or run everything (including the bot) with `docker compose up -d --build`.
+services:
+  bot:
+    build: .
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/nikobot
+      REDIS_URL: redis://redis:6379
+      NODELINK_HOST: nodelink
+      NODELINK_PORT: 2333
+    depends_on: [mongo, redis, nodelink]
+    restart: unless-stopped
+
+  nodelink:
+    image: performanc/nodelink:latest
+    # Copy NodeLink's config.default.js to ./nodelink/config.js and set the same password as NODELINK_PASSWORD.
+    volumes:
+      - ./nodelink/config.js:/usr/src/app/config.js
+    ports:
+      - "2333:2333"
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    volumes: [mongo-data:/data/db]
+    ports: ["27017:27017"]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    ports: ["6379:6379"]
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
+  redis-data:
