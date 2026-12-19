@@ -24,6 +24,16 @@ const schema = z.object({
     GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
     GEMINI_MODEL: z.string().default('gemini-flash-latest'),
     GEMINI_API_VERSION: z.string().default('v1beta'),
+    /** Comma-separated models tried in order when the main one is overloaded or out of quota. */
+    GEMINI_FALLBACK_MODELS: z
+        .string()
+        .default('gemini-flash-lite-latest')
+        .transform((value) =>
+            value
+                .split(',')
+                .map((model) => model.trim())
+                .filter(Boolean)
+        ),
     CHATBOT_HISTORY_LIMIT: z.coerce.number().int().positive().default(30),
     /** `inline`: the bot process also runs the chat worker. `external`: run `pnpm worker` separately. */
     CHAT_WORKER_MODE: z.enum(['inline', 'external']).default('inline'),

@@ -109,11 +109,13 @@ messageCreate ─► rate limit ─► chatDispatcher.dispatch()
      Gemini ─► reply over Discord REST
 ```
 
+- **Model fallback**: inside one attempt, a 429/5xx from `GEMINI_MODEL` moves on to the next model in
+  `GEMINI_FALLBACK_MODELS` (default `gemini-flash-lite-latest`). The job is retried only when every model fails.
 - **Retries**: 3 attempts with exponential backoff for network errors, 5xx and 408. Other 4xx errors fail at once
   (`UnrecoverableError`). After the final failure the user gets an error reply.
 - **Quota**: `CHAT_RATE_MAX` requests per `CHAT_RATE_WINDOW_MS` across **all** workers. If Gemini still answers 429,
   the whole queue pauses for 60s and the job is retried without using up an attempt.
-- **Dedupe**: the job id is `chat-<message id>` (BullMQ rejects all-digit ids), so a message the gateway delivers twice is answered once.
+- **Dedupe**: the job id is `chat-<message id>` (BullMQ rejects ids that parse as integers), so a message the gateway delivers twice is answered once.
 - **Scaling**: workers only need MongoDB, Redis, Gemini and the bot token (REST). They hold no gateway connection,
   so you can run as many as you like.
 - **Shutdown**: `worker.close()` lets in-flight replies finish before the process exits.

@@ -16,7 +16,7 @@ export const chatbotPlugin = createPlugin({
     name: 'niko:chatbot',
     imports: [infrastructurePlugin],
     client: {
-        chatbot: () => createChatService(),
+        chatbot: (client) => createChatService(client.logger),
         /** Per-user limiter so a single user can't burn the Gemini quota. */
         chatLimiter: (client): RateLimiter =>
             client.redis

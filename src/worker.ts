@@ -20,7 +20,7 @@ async function main() {
     await mongoose.connect(env.MONGODB_URI);
     logger.info('Connected to MongoDB');
 
-    const chatbot = createChatService();
+    const chatbot = createChatService(logger);
     await verifyGemini(chatbot, logger);
 
     const rest = new ApiHandler({ token: env.DISCORD_TOKEN });

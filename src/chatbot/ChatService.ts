@@ -1,4 +1,12 @@
-import { type Content, GoogleGenAI, HarmBlockThreshold, HarmCategory, type SafetySetting } from '@google/genai';
+import {
+    ApiError,
+    type Content,
+    type GenerateContentResponse,
+    GoogleGenAI,
+    HarmBlockThreshold,
+    HarmCategory,
+    type SafetySetting
+} from '@google/genai';
 import type { ChatTurn } from '../database/models/ChatHistory';
 import type { HistoryRepository } from './HistoryRepository';
 
@@ -7,6 +15,10 @@ export interface ChatServiceOptions {
     model: string;
     /** Gemini API version, e.g. `v1beta` (needed for `-latest` aliases) or `v1`. */
     apiVersion: string;
+    /** Tried in order when the previous model is overloaded or out of quota (429/5xx). */
+    fallbackModels?: string[];
+    /** Called when a model fails with a retryable error and the next one is tried. */
+    onFallback?: (from: string, to: string, error: ApiError) => void;
     /** Max stored turns per guild (user + model). */
     historyLimit: number;
     maxOutputTokens?: number;
@@ -16,6 +28,9 @@ export interface ChatAuthor {
     id: string;
     displayName: string;
 }
+
+/** Statuses where another model may succeed: quota is per model, and overload is per model. */
+const FALLBACK_STATUSES = new Set([429, 500, 503, 504]);
 
 export type ChatReply = { ok: true; text: string } | { ok: false; reason: 'blocked' | 'empty' };
 
@@ -53,15 +68,8 @@ export class ChatService {
         const previous = await this.history.get(guildId);
         const userText = `${author.displayName}: ${prompt}`;
 
-        const response = await this.ai.models.generateContent({
-            model: this.options.model,
-            contents: [...previous.map(toContent), { role: 'user', parts: [{ text: userText }] }],
-            config: {
-                systemInstruction: SYSTEM_INSTRUCTION,
-                safetySettings: SAFETY_SETTINGS,
-                maxOutputTokens: this.options.maxOutputTokens ?? 1000
-            }
-        });
+        const contents = [...previous.map(toContent), { role: 'user', parts: [{ text: userText }] }];
+        const response = await this.generate(contents);
 
         if (response.promptFeedback?.blockReason) return { ok: false, reason: 'blocked' };
 
@@ -79,6 +87,34 @@ export class ChatService {
         );
 
         return { ok: true, text };
+    }
+
+    /** Tries the main model, then each fallback, moving on only for errors another model might not have. */
+    private async generate(contents: Content[]): Promise<GenerateContentResponse> {
+        const models = this.models;
+        for (let i = 0; ; i++) {
+            const model = models[i];
+            try {
+                return await this.ai.models.generateContent({
+                    model,
+                    contents,
+                    config: {
+                        systemInstruction: SYSTEM_INSTRUCTION,
+                        safetySettings: SAFETY_SETTINGS,
+                        maxOutputTokens: this.options.maxOutputTokens ?? 1000
+                    }
+                });
+            } catch (error) {
+                const next = models[i + 1];
+                if (!next || !(error instanceof ApiError) || !FALLBACK_STATUSES.has(error.status)) throw error;
+                this.options.onFallback?.(model, next, error);
+            }
+        }
+    }
+
+    /** The main model followed by the fallbacks, without duplicates. */
+    public get models(): string[] {
+        return [...new Set([this.options.model, ...(this.options.fallbackModels ?? [])])];
     }
 
     /** Cheap startup check that the API key works and the model exists. Throws the Gemini error otherwise. */
