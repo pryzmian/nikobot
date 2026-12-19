@@ -2,6 +2,7 @@ import { ApiError } from '@google/genai';
 import { type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
 import type { ChatAuthor, ChatService } from '../chatbot/ChatService';
 import type { ChatDiscordPort } from '../chatbot/DiscordReplier';
+import { splitMessage } from '../utils/text';
 
 export const CHAT_QUEUE_NAME = 'niko-chat';
 
@@ -12,7 +13,19 @@ export interface ChatJobData {
     messageId: string;
     author: ChatAuthor;
     prompt: string;
+    /** Checkpoint written by the worker, so a retry after a Discord failure never re-asks Gemini. */
+    progress?: ChatJobProgress;
 }
+
+export interface ChatJobProgress {
+    /** The answer Gemini produced (already stored in the conversation history). */
+    generated: { text: string; result: ChatJobResult };
+    /** How many chunks of `generated.text` were already posted. */
+    deliveredChunks: number;
+}
+
+/** Persists job progress between attempts (BullMQ: `job.updateData`). */
+export type SaveChatProgress = (progress: ChatJobProgress) => Promise<void>;
 
 export type ChatJobResult = 'replied' | 'blocked' | 'empty';
 
@@ -28,13 +41,42 @@ const MESSAGES = {
     failed: 'Ocurrió un error al generar la respuesta. Intenta de nuevo más tarde.'
 } as const;
 
-/** Generates the answer and posts it. Throws on failures so the caller can retry. */
-export async function processChatJob(data: ChatJobData, deps: ChatJobDeps): Promise<ChatJobResult> {
+/**
+ * Generates the answer and posts it. Throws on failures so the caller can retry.
+ *
+ * Generating (Gemini + history write) and delivering (Discord) are checkpointed separately:
+ * once an answer exists it is saved with `save`, and each posted chunk advances `deliveredChunks`.
+ * A retry caused by a Discord error resumes delivery instead of generating and storing a second answer.
+ */
+export async function processChatJob(
+    data: ChatJobData,
+    deps: ChatJobDeps,
+    save: SaveChatProgress = async () => {}
+): Promise<ChatJobResult> {
     const stopTyping = deps.discord.startTyping(data.channelId);
     try {
-        const reply = await deps.chatbot.reply(data.guildId, data.author, data.prompt);
-        await deps.discord.reply(data.channelId, data.messageId, reply.ok ? reply.text : MESSAGES[reply.reason]);
-        return reply.ok ? 'replied' : reply.reason;
+        let progress = data.progress;
+
+        if (!progress) {
+            const reply = await deps.chatbot.reply(data.guildId, data.author, data.prompt);
+            progress = {
+                generated: reply.ok
+                    ? { text: reply.text, result: 'replied' }
+                    : { text: MESSAGES[reply.reason], result: reply.reason },
+                deliveredChunks: 0
+            };
+            await save(progress);
+        }
+
+        const chunks = splitMessage(progress.generated.text);
+        for (let index = progress.deliveredChunks; index < chunks.length; index++) {
+            // Only the first chunk is a reply to the user's message; the rest follow it.
+            await deps.discord.post(data.channelId, chunks[index], index === 0 ? data.messageId : undefined);
+            progress = { ...progress, deliveredChunks: index + 1 };
+            await save(progress);
+        }
+
+        return progress.generated.result;
     } finally {
         stopTyping();
     }
@@ -42,7 +84,7 @@ export async function processChatJob(data: ChatJobData, deps: ChatJobDeps): Prom
 
 /** Tells the user their message could not be answered. Never throws. */
 export async function sendChatFailure(data: ChatJobData, deps: ChatJobDeps): Promise<void> {
-    await deps.discord.reply(data.channelId, data.messageId, MESSAGES.failed).catch(() => null);
+    await deps.discord.post(data.channelId, MESSAGES.failed, data.messageId).catch(() => null);
 }
 
 /** Where a chat message goes: straight to Gemini (no Redis) or through the BullMQ queue. */
@@ -111,7 +153,7 @@ export function createChatWorker(deps: ChatJobDeps, options: ChatWorkerOptions):
         CHAT_QUEUE_NAME,
         async (job: Job<ChatJobData, ChatJobResult>) => {
             try {
-                return await processChatJob(job.data, deps);
+                return await processChatJob(job.data, deps, (progress) => job.updateData({ ...job.data, progress }));
             } catch (error) {
                 if (error instanceof ApiError) {
                     if (error.status === 429) {

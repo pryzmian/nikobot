@@ -1,12 +1,12 @@
 import type { ApiHandler } from 'seyfert';
-import { splitMessage } from '../utils/text';
 
 /**
  * The Discord side effects a chat job needs. Built on the REST handler only (no gateway),
  * so the same code runs inside the bot or in a standalone worker process (`src/worker.ts`).
  */
 export interface ChatDiscordPort {
-    reply(channelId: string, messageId: string, content: string): Promise<void>;
+    /** Posts one message (at most 2000 chars). With `replyTo`, it is sent as a reply to that message. */
+    post(channelId: string, content: string, replyTo?: string): Promise<void>;
     /** Shows "Niko is typing..." until the returned function is called. */
     startTyping(channelId: string): () => void;
 }
@@ -19,19 +19,14 @@ export function createDiscordReplier(rest: ApiHandler): ChatDiscordPort {
             .catch(() => null);
 
     return {
-        async reply(channelId, messageId, content) {
-            for (const [index, chunk] of splitMessage(content).entries()) {
-                await rest.proxy.channels(channelId).messages.post({
-                    body: {
-                        content: chunk,
-                        allowed_mentions: { parse: ['users'], replied_user: false },
-                        // Only the first chunk is a reply; the rest follow it.
-                        ...(index === 0
-                            ? { message_reference: { message_id: messageId, fail_if_not_exists: false } }
-                            : {})
-                    }
-                });
-            }
+        async post(channelId, content, replyTo) {
+            await rest.proxy.channels(channelId).messages.post({
+                body: {
+                    content,
+                    allowed_mentions: { parse: ['users'], replied_user: false },
+                    ...(replyTo ? { message_reference: { message_id: replyTo, fail_if_not_exists: false } } : {})
+                }
+            });
         },
         startTyping(channelId) {
             void typing(channelId);
