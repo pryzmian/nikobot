@@ -2,6 +2,7 @@ import { ApiError } from '@google/genai';
 import { type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
 import type { ChatAuthor, ChatService } from '../chatbot/ChatService';
 import type { ChatDiscordPort } from '../chatbot/DiscordReplier';
+import { describeGeminiError } from '../chatbot/geminiErrors';
 import { splitMessage } from '../utils/text';
 
 export const CHAT_QUEUE_NAME = 'niko-chat';
@@ -9,7 +10,7 @@ export const CHAT_QUEUE_NAME = 'niko-chat';
 export interface ChatJobData {
     guildId: string;
     channelId: string;
-    /** The user's message: replies point at it, and it doubles as the job id (dedupes gateway re-deliveries). */
+    /** The user's message: replies point at it, and it is the base of the job id (see `chatJobId`). */
     messageId: string;
     author: ChatAuthor;
     prompt: string;
@@ -87,6 +88,11 @@ export async function sendChatFailure(data: ChatJobData, deps: ChatJobDeps): Pro
     await deps.discord.post(data.channelId, MESSAGES.failed, data.messageId).catch(() => null);
 }
 
+/** Job id for a Discord message: dedupes gateway re-deliveries of the same message. */
+export function chatJobId(messageId: string): string {
+    return `chat-${messageId}`;
+}
+
 /** Where a chat message goes: straight to Gemini (no Redis) or through the BullMQ queue. */
 export interface ChatDispatcher {
     dispatch(data: ChatJobData): Promise<void>;
@@ -101,7 +107,7 @@ export class InlineChatDispatcher implements ChatDispatcher {
         const deps = this.deps();
         // Not awaited by the gateway handler's caller chain: a slow model must not block other events.
         void processChatJob(data, deps).catch(async (error: unknown) => {
-            deps.logger.error('[chat] Inline reply failed:', error);
+            deps.logger.error(`[chat] Inline reply failed: ${describeGeminiError(error)}`, error);
             await sendChatFailure(data, deps);
         });
     }
@@ -125,7 +131,9 @@ export class QueuedChatDispatcher implements ChatDispatcher {
     }
 
     public async dispatch(data: ChatJobData): Promise<void> {
-        await this.queue.add('reply', data, { jobId: data.messageId });
+        // BullMQ rejects custom job ids that look like integers ("Custom Id cannot be integers"),
+        // and Discord snowflakes are all digits, so the id needs a non-numeric prefix.
+        await this.queue.add('reply', data, { jobId: chatJobId(data.messageId) });
     }
 
     public close(): Promise<void> {
@@ -161,7 +169,9 @@ export function createChatWorker(deps: ChatJobDeps, options: ChatWorkerOptions):
                         await queue.rateLimit(60_000);
                         throw Worker.RateLimitError();
                     }
-                    if (!RETRYABLE_STATUSES.has(error.status)) throw new UnrecoverableError(error.message);
+                    if (!RETRYABLE_STATUSES.has(error.status)) {
+                        throw new UnrecoverableError(describeGeminiError(error));
+                    }
                 }
                 throw error;
             }
@@ -172,8 +182,14 @@ export function createChatWorker(deps: ChatJobDeps, options: ChatWorkerOptions):
     worker.on('failed', (job, error) => {
         if (!job) return;
         const final = error instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
-        deps.logger.warn(`[chat] Job ${job.id} failed (attempt ${job.attemptsMade}${final ? ', final' : ''}):`, error);
-        if (final) void sendChatFailure(job.data, deps);
+        const summary = `[chat] Job ${job.id} failed (attempt ${job.attemptsMade}/${job.opts.attempts ?? 1}): ${describeGeminiError(error)}`;
+        if (final) {
+            // Log the stack too: this is the only place the cause of the user's error message is visible.
+            deps.logger.error(`${summary} (giving up, user notified)`, error);
+            void sendChatFailure(job.data, deps);
+        } else {
+            deps.logger.warn(`${summary} (will retry)`);
+        }
     });
 
     worker.on('error', (error) => deps.logger.error('[chat] Worker error:', error));

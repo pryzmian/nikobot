@@ -3,6 +3,7 @@ import { env } from '../env';
 import type { ChatJobDeps, ChatWorkerOptions } from '../queues/chat';
 import { ChatService } from './ChatService';
 import { createDiscordReplier } from './DiscordReplier';
+import { describeGeminiError } from './geminiErrors';
 import { MongoHistoryRepository } from './HistoryRepository';
 
 /** Shared by the bot (`plugins/chatbot.ts`) and the standalone worker (`worker.ts`). */
@@ -24,4 +25,21 @@ export function chatWorkerOptions(redisUrl: string): ChatWorkerOptions {
         concurrency: env.CHAT_WORKER_CONCURRENCY,
         limiter: { max: env.CHAT_RATE_MAX, duration: env.CHAT_RATE_WINDOW_MS }
     };
+}
+
+/**
+ * Logs whether Gemini accepts the configured key and model. Never throws: a bad key should not
+ * take music down with it, but it must be obvious in the logs instead of only surfacing as
+ * "Ocurrió un error..." in Discord.
+ */
+export async function verifyGemini(
+    chatbot: ChatService,
+    logger: ChatJobDeps['logger'] & { info(...args: unknown[]): void }
+) {
+    try {
+        await chatbot.verify();
+        logger.info(`[chat] Gemini OK (model ${chatbot.model})`);
+    } catch (error) {
+        logger.error(`[chat] Gemini check FAILED, the chatbot will not answer: ${describeGeminiError(error)}`);
+    }
 }

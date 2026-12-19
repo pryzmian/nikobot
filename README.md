@@ -101,7 +101,7 @@ messageCreate ─► rate limit ─► chatDispatcher.dispatch()
               REDIS_URL set ───────┤──────── no Redis
                     │                           │
           BullMQ "niko-chat" queue       InlineChatDispatcher
-          (jobId = message id)           (answers in-process, no retries)
+          (jobId = chat-<message id>)    (answers in-process, no retries)
                     │
      worker: in the bot (CHAT_WORKER_MODE=inline)
              or `pnpm worker` processes (external)
@@ -113,7 +113,7 @@ messageCreate ─► rate limit ─► chatDispatcher.dispatch()
   (`UnrecoverableError`). After the final failure the user gets an error reply.
 - **Quota**: `CHAT_RATE_MAX` requests per `CHAT_RATE_WINDOW_MS` across **all** workers. If Gemini still answers 429,
   the whole queue pauses for 60s and the job is retried without using up an attempt.
-- **Dedupe**: the Discord message id is the job id, so a message the gateway delivers twice is answered once.
+- **Dedupe**: the job id is `chat-<message id>` (BullMQ rejects all-digit ids), so a message the gateway delivers twice is answered once.
 - **Scaling**: workers only need MongoDB, Redis, Gemini and the bot token (REST). They hold no gateway connection,
   so you can run as many as you like.
 - **Shutdown**: `worker.close()` lets in-flight replies finish before the process exits.

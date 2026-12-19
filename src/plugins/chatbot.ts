@@ -1,7 +1,7 @@
 import type { Worker } from 'bullmq';
 import { createPlugin } from 'seyfert';
 import type { ChatService } from '../chatbot/ChatService';
-import { chatWorkerOptions, createChatJobDeps, createChatService } from '../chatbot/factory';
+import { chatWorkerOptions, createChatJobDeps, createChatService, verifyGemini } from '../chatbot/factory';
 import { env } from '../env';
 import { type ChatDispatcher, createChatWorker, InlineChatDispatcher, QueuedChatDispatcher } from '../queues/chat';
 import { MemoryRateLimiter, type RateLimiter, RedisRateLimiter } from '../utils/RateLimiter';
@@ -31,6 +31,9 @@ export const chatbotPlugin = createPlugin({
         }
     },
     setup(client) {
+        // Not awaited: startup shouldn't wait on Gemini, the result is only logged.
+        void verifyGemini(client.chatbot, client.logger);
+
         if (!env.REDIS_URL) {
             client.logger.warn('[chat] REDIS_URL not set: chat replies run inline without retries');
             return;

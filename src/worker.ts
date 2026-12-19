@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { ApiHandler, Logger } from 'seyfert';
-import { chatWorkerOptions, createChatJobDeps, createChatService } from './chatbot/factory';
+import { chatWorkerOptions, createChatJobDeps, createChatService, verifyGemini } from './chatbot/factory';
 import { env } from './env';
 import { createChatWorker } from './queues/chat';
 
@@ -20,11 +20,11 @@ async function main() {
     await mongoose.connect(env.MONGODB_URI);
     logger.info('Connected to MongoDB');
 
+    const chatbot = createChatService();
+    await verifyGemini(chatbot, logger);
+
     const rest = new ApiHandler({ token: env.DISCORD_TOKEN });
-    const worker = createChatWorker(
-        createChatJobDeps(createChatService(), rest, logger),
-        chatWorkerOptions(env.REDIS_URL)
-    );
+    const worker = createChatWorker(createChatJobDeps(chatbot, rest, logger), chatWorkerOptions(env.REDIS_URL));
     await worker.waitUntilReady();
     logger.info(`Processing chat jobs (concurrency ${env.CHAT_WORKER_CONCURRENCY})`);
 

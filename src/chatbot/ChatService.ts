@@ -77,6 +77,15 @@ export class ChatService {
         return { ok: true, text };
     }
 
+    /** Cheap startup check that the API key works and the model exists. Throws the Gemini error otherwise. */
+    public async verify(): Promise<void> {
+        await this.ai.models.get({ model: this.options.model });
+    }
+
+    public get model(): string {
+        return this.options.model;
+    }
+
     public reset(guildId: string): Promise<boolean> {
         return this.history.reset(guildId);
     }
