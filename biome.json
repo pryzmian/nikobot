@@ -6,5 +6,5 @@
         "formatter": { "quoteStyle": "single", "trailingCommas": "none" },
         "parser": { "unsafeParameterDecoratorsEnabled": true }
     },
-    "linter": { "enabled": true, "rules": { "recommended": true, "style": { "useImportType": "off" } } }
+    "linter": { "enabled": true, "rules": { "preset": "recommended", "style": { "useImportType": "off" } } }
 }

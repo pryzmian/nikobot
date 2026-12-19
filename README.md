@@ -8,7 +8,7 @@ A Discord bot that chats with Google Gemini when you mention it and plays music.
 
 - **Chatbot**: mention the bot (`@Niko what's a monad?`). Each server has its own history, stored in MongoDB and capped
   at the newest `CHATBOT_HISTORY_LIMIT` messages. Each user is rate-limited, using Redis when it's set up and memory otherwise.
-  `/history-reset` clears a server's history.
+  With Redis, replies go through a BullMQ queue (see below). `/history-reset` clears a server's history.
 - **Music**: `/play` (with search autocomplete), `/skip`, `/previous`, `/pause`, `/stop`, `/queue`, `/nowplaying`,
   `/volume`, `/loop`, `/shuffle`, `/seek`, `/autoplay`, `/filter`, `/lyrics`. The "Now playing" message has
   control buttons.
@@ -30,8 +30,9 @@ Production:
 
 ```bash
 pnpm build && pnpm start          # loads from dist/
+pnpm worker                       # only with CHAT_WORKER_MODE=external
 # or
-docker compose up -d --build
+docker compose up -d --build      # bot + chat-worker + mongo + redis + nodelink
 ```
 
 Enable the **Message Content** privileged intent in the Developer Portal, because the chatbot reads mentions. Slash
@@ -52,7 +53,10 @@ src/
 │  ├─ RedisQueueStorage.ts QueueStorageAdapter backed by Redis
 │  ├─ actions.ts          Player operations shared by commands and buttons
 │  └─ ui.ts, nowPlaying.ts Embeds, buttons, formatting
-├─ chatbot/               ChatService (Gemini) + HistoryRepository port (Mongo / memory)
+├─ worker.ts              Standalone chat worker entrypoint (`pnpm worker`)
+├─ queues/chat.ts         BullMQ chat queue: dispatchers, worker, retry / rate-limit policy
+├─ chatbot/               ChatService (Gemini), HistoryRepository port (Mongo / memory),
+│                         DiscordReplier (REST-only, so it works outside the gateway process)
 ├─ middlewares/           musicReady, inVoice, sameVoice, hasPlayer (passes the player via ctx.metadata)
 ├─ commands/              Slash commands (general/, music/, chatbot/)
 ├─ components/            Persistent button handlers
@@ -83,21 +87,44 @@ Some details of the override:
 - The manager takes a small structural bridge (`emit`/`has`/`onError`) instead of the client type. Typing it with the
   client would create a cycle (`UsingClient` → plugins → manager → `UsingClient`).
 
+### Chat job queue (BullMQ)
+
+```
+messageCreate ─► rate limit ─► chatDispatcher.dispatch()
+                                   │
+              REDIS_URL set ───────┤──────── no Redis
+                    │                           │
+          BullMQ "niko-chat" queue       InlineChatDispatcher
+          (jobId = message id)           (answers in-process, no retries)
+                    │
+     worker: in the bot (CHAT_WORKER_MODE=inline)
+             or `pnpm worker` processes (external)
+                    │
+     Gemini ─► reply over Discord REST
+```
+
+- **Retries**: 3 attempts with exponential backoff for network errors, 5xx and 408. Other 4xx errors fail at once
+  (`UnrecoverableError`). After the final failure the user gets an error reply.
+- **Quota**: `CHAT_RATE_MAX` requests per `CHAT_RATE_WINDOW_MS` across **all** workers. If Gemini still answers 429,
+  the whole queue pauses for 60s and the job is retried without using up an attempt.
+- **Dedupe**: the Discord message id is the job id, so a message the gateway delivers twice is answered once.
+- **Scaling**: workers only need MongoDB, Redis, Gemini and the bot token (REST). They hold no gateway connection,
+  so you can run as many as you like.
+- **Shutdown**: `worker.close()` lets in-flight replies finish before the process exits.
+- Redis must use `maxmemory-policy noeviction` (the Compose file sets it), or BullMQ can lose jobs.
+
 ## Roadmap: improvements for long-term sustainability
 
-Already done in this rewrite: env validation, plugins with a lifecycle, a repository interface for chat history,
+Already done in this rewrite: BullMQ chat queue with standalone workers, env validation, plugins with a lifecycle, a repository interface for chat history,
 history capped atomically with `$push`/`$slice`, Redis queue persistence, rate limiting, typed custom events,
 centralized error and middleware-denial handling, Docker/Compose, CI (typecheck + lint + build), and a committed
 lockfile.
 
 Suggested next steps, highest impact first:
 
-1. **Job queue (BullMQ on the existing Redis)**
-   - Move Gemini calls into a `chat` queue: the gateway handler only enqueues, and workers call the API with
-     concurrency limits, retries with backoff, and a global limit that matches the Gemini quota.
-   - Use delayed jobs for idle disconnect (replacing the in-process `setTimeout` in `queueEnd`), reminders, and
-     scheduled history pruning.
-   - Workers can run as a separate process or container, so slow AI calls never block the gateway.
+1. **More BullMQ queues**: the chat queue is done. Next, use delayed jobs for idle disconnect (replacing the
+   in-process `setTimeout` in `queueEnd`), reminders and scheduled history pruning. Add a Bull Board dashboard for
+   owners.
 2. **Shared Redis cache adapter** (`@slipher/redis-adapter`)
    - Keep Seyfert's cache in Redis, so restarts are warm and several processes share one cache.
    - It's needed for item 3. Set `asyncCache: true` in `InternalOptions`.

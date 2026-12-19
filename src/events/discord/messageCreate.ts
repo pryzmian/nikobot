@@ -1,9 +1,11 @@
 import { createEvent } from 'seyfert';
 import { Colors, Emojis } from '../../constants';
 import { infoEmbed } from '../../music/ui';
-import { splitMessage } from '../../utils/text';
 
-/** Mention the bot (`@Niko question`) to talk with the Gemini chatbot. */
+/**
+ * Mention the bot (`@Niko question`) to talk with the Gemini chatbot.
+ * This handler only validates and enqueues; the answer is produced by the chat worker (src/queues/chat.ts).
+ */
 export default createEvent({
     data: { name: 'messageCreate' },
     async run(message, client) {
@@ -28,31 +30,19 @@ export default createEvent({
             return;
         }
 
-        await client.channels.typing(message.channelId).catch(() => null);
-
         try {
-            const reply = await client.chatbot.reply(
-                message.guildId,
-                {
+            await client.chatDispatcher.dispatch({
+                guildId: message.guildId,
+                channelId: message.channelId,
+                messageId: message.id,
+                author: {
                     id: message.author.id,
                     displayName: message.member?.nick ?? message.author.globalName ?? message.author.username
                 },
                 prompt
-            );
-
-            if (!reply.ok) {
-                await message.reply({
-                    content:
-                        reply.reason === 'blocked'
-                            ? 'Lo siento, no puedo responder a eso. Por favor, intenta con otra pregunta.'
-                            : 'No se me ocurre nada que decir a eso 🤔'
-                });
-                return;
-            }
-
-            for (const chunk of splitMessage(reply.text)) await message.reply({ content: chunk });
+            });
         } catch (error) {
-            client.logger.error('[chatbot] Failed to reply:', error);
+            client.logger.error('[chat] Could not dispatch message:', error);
             await message.reply({ content: 'Ocurrió un error al generar la respuesta. Intenta de nuevo más tarde.' });
         }
     }

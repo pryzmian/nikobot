@@ -24,6 +24,12 @@ const schema = z.object({
     GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
     GEMINI_MODEL: z.string().default('gemini-flash-latest'),
     CHATBOT_HISTORY_LIMIT: z.coerce.number().int().positive().default(30),
+    /** `inline`: the bot process also runs the chat worker. `external`: run `pnpm worker` separately. */
+    CHAT_WORKER_MODE: z.enum(['inline', 'external']).default('inline'),
+    CHAT_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
+    /** Global Gemini budget shared by all workers: at most RATE_MAX requests per RATE_WINDOW_MS. */
+    CHAT_RATE_MAX: z.coerce.number().int().positive().default(15),
+    CHAT_RATE_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
 
     MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
     REDIS_URL: z.string().optional(),

@@ -1,4 +1,4 @@
-# Local stack: `docker compose up -d mongo redis nodelink`, then `pnpm dev`.
+# Local stack: `docker compose up -d mongo redis nodelink`, then `pnpm dev` (runs the chat worker in-process).
 # Or run everything (including the bot) with `docker compose up -d --build`.
 services:
   bot:
@@ -9,7 +9,20 @@ services:
       REDIS_URL: redis://redis:6379
       NODELINK_HOST: nodelink
       NODELINK_PORT: 2333
+      CHAT_WORKER_MODE: external
     depends_on: [mongo, redis, nodelink]
+    restart: unless-stopped
+
+  # Gemini replies from the BullMQ "niko-chat" queue. Scale with `docker compose up -d --scale chat-worker=3`:
+  # the queue limiter keeps the Gemini request budget global across all replicas.
+  chat-worker:
+    build: .
+    command: ["node", "--enable-source-maps", "dist/worker.js"]
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/nikobot
+      REDIS_URL: redis://redis:6379
+    depends_on: [mongo, redis]
     restart: unless-stopped
 
   nodelink:
@@ -29,7 +42,8 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    # noeviction: BullMQ must never have its job keys evicted.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     volumes: [redis-data:/data]
     ports: ["6379:6379"]
     restart: unless-stopped
