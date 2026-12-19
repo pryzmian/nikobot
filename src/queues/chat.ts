@@ -33,7 +33,7 @@ export type ChatJobResult = 'replied' | 'blocked' | 'empty';
 export interface ChatJobDeps {
     chatbot: ChatService;
     discord: ChatDiscordPort;
-    logger: { warn(...args: unknown[]): void; error(...args: unknown[]): void };
+    logger: { info(...args: unknown[]): void; warn(...args: unknown[]): void; error(...args: unknown[]): void };
 }
 
 const MESSAGES = {
@@ -192,6 +192,14 @@ export function createChatWorker(deps: ChatJobDeps, options: ChatWorkerOptions):
         }
     });
 
+    worker.on('completed', (job, result) => {
+        // `timestamp` = enqueued, `processedOn` = picked up by a worker (latest attempt), `finishedOn` = done.
+        const seconds = (from?: number, to?: number) => (from && to ? `${((to - from) / 1000).toFixed(1)}s` : '?');
+        deps.logger.info(
+            `[chat] Job ${job.id} ${result} in ${seconds(job.timestamp, job.finishedOn)} ` +
+                `(waited ${seconds(job.timestamp, job.processedOn)} in queue, attempt ${job.attemptsMade})`
+        );
+    });
     worker.on('error', (error) => deps.logger.error('[chat] Worker error:', error));
     worker.on('closed', () => void queue.close());
 

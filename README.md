@@ -111,6 +111,9 @@ messageCreate ─► rate limit ─► chatDispatcher.dispatch()
 
 - **Model fallback**: inside one attempt, a 429/5xx from `GEMINI_MODEL` moves on to the next model in
   `GEMINI_FALLBACK_MODELS` (default `gemini-flash-lite-latest`). The job is retried only when every model fails.
+- **Speed**: each Gemini request is cut off after `GEMINI_TIMEOUT_MS` (default 30s) and the next model is tried.
+  `GEMINI_THINKING_BUDGET=0` turns thinking off on models that allow it, which makes answers much faster.
+  Every reply logs how long the model took and how long the job waited in the queue.
 - **Retries**: 3 attempts with exponential backoff for network errors, 5xx and 408. Other 4xx errors fail at once
   (`UnrecoverableError`). After the final failure the user gets an error reply.
 - **Quota**: `CHAT_RATE_MAX` requests per `CHAT_RATE_WINDOW_MS` across **all** workers. If Gemini still answers 429,

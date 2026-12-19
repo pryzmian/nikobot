@@ -28,6 +28,9 @@ function hintFor(status: number, reason?: string): string | undefined {
 
 /** One readable line for logs, e.g. `Gemini 400 INVALID_ARGUMENT (API_KEY_INVALID): API key not valid. → Check GEMINI_API_KEY`. */
 export function describeGeminiError(error: unknown): string {
+    if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+        return 'Gemini request timed out → raise GEMINI_TIMEOUT_MS, or set GEMINI_THINKING_BUDGET=0 for faster answers.';
+    }
     if (!(error instanceof ApiError)) return error instanceof Error ? error.message : String(error);
 
     const { message, status, reason } = parseApiError(error);

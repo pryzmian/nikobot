@@ -18,7 +18,13 @@ export interface ChatServiceOptions {
     /** Tried in order when the previous model is overloaded or out of quota (429/5xx). */
     fallbackModels?: string[];
     /** Called when a model fails with a retryable error and the next one is tried. */
-    onFallback?: (from: string, to: string, error: ApiError) => void;
+    onFallback?: (from: string, to: string, error: unknown) => void;
+    /** Called after each successful generation, with the model that answered and how long it took. */
+    onGenerated?: (model: string, ms: number) => void;
+    /** Per-request limit; a model that takes longer counts as failed and the next one is tried. */
+    timeoutMs?: number;
+    /** Gemini `thinkingBudget` in tokens (0 disables thinking on models that allow it). Unset: model default. */
+    thinkingBudget?: number;
     /** Max stored turns per guild (user + model). */
     historyLimit: number;
     maxOutputTokens?: number;
@@ -61,7 +67,11 @@ export class ChatService {
     ) {
         // @google/genai 3.x talks to `v1` by default, where `-latest` aliases such as
         // `gemini-flash-latest` don't exist (404 NOT_FOUND). `v1beta` serves every model.
-        this.ai = new GoogleGenAI({ apiKey: options.apiKey, apiVersion: options.apiVersion });
+        this.ai = new GoogleGenAI({
+            apiKey: options.apiKey,
+            apiVersion: options.apiVersion,
+            httpOptions: options.timeoutMs ? { timeout: options.timeoutMs } : undefined
+        });
     }
 
     public async reply(guildId: string, author: ChatAuthor, prompt: string): Promise<ChatReply> {
@@ -94,19 +104,25 @@ export class ChatService {
         const models = this.models;
         for (let i = 0; ; i++) {
             const model = models[i];
+            const started = Date.now();
             try {
-                return await this.ai.models.generateContent({
+                const response = await this.ai.models.generateContent({
                     model,
                     contents,
                     config: {
                         systemInstruction: SYSTEM_INSTRUCTION,
                         safetySettings: SAFETY_SETTINGS,
-                        maxOutputTokens: this.options.maxOutputTokens ?? 1000
+                        maxOutputTokens: this.options.maxOutputTokens ?? 1000,
+                        ...(this.options.thinkingBudget === undefined
+                            ? {}
+                            : { thinkingConfig: { thinkingBudget: this.options.thinkingBudget } })
                     }
                 });
+                this.options.onGenerated?.(model, Date.now() - started);
+                return response;
             } catch (error) {
                 const next = models[i + 1];
-                if (!next || !(error instanceof ApiError) || !FALLBACK_STATUSES.has(error.status)) throw error;
+                if (!next || !shouldFallBack(error)) throw error;
                 this.options.onFallback?.(model, next, error);
             }
         }
@@ -129,6 +145,12 @@ export class ChatService {
     public reset(guildId: string): Promise<boolean> {
         return this.history.reset(guildId);
     }
+}
+
+/** Overloaded, out of quota, or too slow (the SDK aborts the request on `timeoutMs`): another model may do better. */
+function shouldFallBack(error: unknown): boolean {
+    if (error instanceof ApiError) return FALLBACK_STATUSES.has(error.status);
+    return error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
 }
 
 function toContent(turn: ChatTurn): Content {

@@ -7,14 +7,17 @@ import { describeGeminiError } from './geminiErrors';
 import { MongoHistoryRepository } from './HistoryRepository';
 
 /** Shared by the bot (`plugins/chatbot.ts`) and the standalone worker (`worker.ts`). */
-export function createChatService(logger: Pick<ChatJobDeps['logger'], 'warn'>): ChatService {
+export function createChatService(logger: Pick<ChatJobDeps['logger'], 'warn' | 'info'>): ChatService {
     return new ChatService(new MongoHistoryRepository(), {
         apiKey: env.GEMINI_API_KEY,
         model: env.GEMINI_MODEL,
         apiVersion: env.GEMINI_API_VERSION,
         fallbackModels: env.GEMINI_FALLBACK_MODELS,
+        timeoutMs: env.GEMINI_TIMEOUT_MS,
+        thinkingBudget: env.GEMINI_THINKING_BUDGET,
         onFallback: (from, to, error) =>
-            logger.warn(`[chat] ${from} failed (${error.status}), trying ${to}: ${describeGeminiError(error)}`),
+            logger.warn(`[chat] ${from} failed, trying ${to}: ${describeGeminiError(error)}`),
+        onGenerated: (model, ms) => logger.info(`[chat] ${model} answered in ${(ms / 1000).toFixed(1)}s`),
         historyLimit: env.CHATBOT_HISTORY_LIMIT
     });
 }

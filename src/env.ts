@@ -24,6 +24,10 @@ const schema = z.object({
     GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
     GEMINI_MODEL: z.string().default('gemini-flash-latest'),
     GEMINI_API_VERSION: z.string().default('v1beta'),
+    /** Per-request limit before moving on to the next model (the job is retried if all of them time out). */
+    GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+    /** Gemini thinking budget in tokens; 0 turns thinking off where the model allows it. Unset: model default. */
+    GEMINI_THINKING_BUDGET: z.coerce.number().int().min(0).optional(),
     /** Comma-separated models tried in order when the main one is overloaded or out of quota. */
     GEMINI_FALLBACK_MODELS: z
         .string()
