@@ -35,6 +35,8 @@ export interface ChatServiceOptions {
     onFallback?: (from: string, to: string, error: unknown) => void;
     /** Called when Gemini rejects the request with tools (400) and the reply is retried without them. */
     onToolsRejected?: (error: unknown) => void;
+    /** Called on a 400 that isn't about the key, with a summary of the request (never its text). */
+    onBadRequest?: (model: string, summary: string, error: unknown) => void;
     /** Called after each successful generation, with the model that answered and how long it took. */
     onGenerated?: (model: string, ms: number) => void;
     /** Per-request limit; a model that takes longer counts as failed and the next one is tried. */
@@ -76,6 +78,8 @@ const SAFETY_SETTINGS: SafetySetting[] = [
  */
 export class ChatService {
     private readonly ai: GoogleGenAI;
+    /** Models that answered 400 to `thinkingBudget`: they are called without it. */
+    private readonly noThinkingBudget = new Set<string>();
 
     public constructor(
         private readonly history: HistoryRepository,
@@ -94,7 +98,7 @@ export class ChatService {
         const previous = await this.history.get(guildId);
         const userText = `${author.displayName}: ${prompt}`;
 
-        const contents: Content[] = [...previous.map(toContent), { role: 'user', parts: [{ text: userText }] }];
+        const contents: Content[] = [...sanitizeHistory(previous), { role: 'user', parts: [{ text: userText }] }];
         const toolMessages: string[] = [];
         let toolbox = tools;
         let text: string | undefined;
@@ -164,41 +168,61 @@ export class ChatService {
         const models = this.models;
         for (let i = 0; ; i++) {
             const model = models[i];
-            const started = Date.now();
             try {
-                const response = await this.ai.models.generateContent({
-                    model,
-                    contents,
-                    config: {
-                        systemInstruction: toolbox
-                            ? `${SYSTEM_INSTRUCTION} ${toolbox.instruction}`
-                            : SYSTEM_INSTRUCTION,
-                        ...(toolbox
-                            ? {
-                                  tools: [{ functionDeclarations: toolbox.declarations }],
-                                  toolConfig: {
-                                      functionCallingConfig: {
-                                          mode: allowCalls
-                                              ? FunctionCallingConfigMode.AUTO
-                                              : FunctionCallingConfigMode.NONE
-                                      }
-                                  }
-                              }
-                            : {}),
-                        safetySettings: SAFETY_SETTINGS,
-                        maxOutputTokens: this.options.maxOutputTokens ?? 1000,
-                        ...(this.options.thinkingBudget === undefined
-                            ? {}
-                            : { thinkingConfig: { thinkingBudget: this.options.thinkingBudget } })
-                    }
-                });
-                this.options.onGenerated?.(model, Date.now() - started);
-                return response;
+                return await this.generateWith(model, contents, toolbox, allowCalls);
             } catch (error) {
                 const next = models[i + 1];
                 if (!next || !shouldFallBack(error)) throw error;
                 this.options.onFallback?.(model, next, error);
             }
+        }
+    }
+
+    /** One model. A thinking budget the model rejects (400) is dropped for that model from then on. */
+    private async generateWith(
+        model: string,
+        contents: Content[],
+        toolbox: ChatToolbox | undefined,
+        allowCalls: boolean
+    ): Promise<GenerateContentResponse> {
+        const budget = this.noThinkingBudget.has(model) ? undefined : this.options.thinkingBudget;
+        const started = Date.now();
+        try {
+            const response = await this.ai.models.generateContent({
+                model,
+                contents,
+                config: {
+                    systemInstruction: toolbox ? `${SYSTEM_INSTRUCTION} ${toolbox.instruction}` : SYSTEM_INSTRUCTION,
+                    ...(toolbox
+                        ? {
+                              tools: [{ functionDeclarations: toolbox.declarations }],
+                              toolConfig: {
+                                  functionCallingConfig: {
+                                      mode: allowCalls ? FunctionCallingConfigMode.AUTO : FunctionCallingConfigMode.NONE
+                                  }
+                              }
+                          }
+                        : {}),
+                    safetySettings: SAFETY_SETTINGS,
+                    maxOutputTokens: this.options.maxOutputTokens ?? 1000,
+                    ...(budget === undefined ? {} : { thinkingConfig: { thinkingBudget: budget } })
+                }
+            });
+            this.options.onGenerated?.(model, Date.now() - started);
+            return response;
+        } catch (error) {
+            if (!isBadRequest(error)) throw error;
+            if (budget !== undefined) {
+                this.noThinkingBudget.add(model);
+                this.options.onBadRequest?.(
+                    model,
+                    `rejected with thinkingBudget=${budget}, retrying without it`,
+                    error
+                );
+                return this.generateWith(model, contents, toolbox, allowCalls);
+            }
+            this.options.onBadRequest?.(model, describeRequest(contents, toolbox), error);
+            throw error;
         }
     }
 
@@ -234,4 +258,30 @@ function shouldFallBack(error: unknown): boolean {
 
 function toContent(turn: ChatTurn): Content {
     return { role: turn.role, parts: [{ text: turn.text }] };
+}
+
+/**
+ * Stored history as Gemini accepts it: no empty or unknown turns (e.g. left by older versions of the
+ * bot), starting with a user turn, and with consecutive turns of the same role merged.
+ */
+export function sanitizeHistory(turns: ChatTurn[]): Content[] {
+    const contents: Content[] = [];
+    for (const turn of turns) {
+        const text = typeof turn.text === 'string' ? turn.text.trim() : '';
+        if (!text || (turn.role !== 'user' && turn.role !== 'model')) continue;
+        if (!contents.length && turn.role !== 'user') continue;
+        const last = contents.at(-1);
+        if (last?.role === turn.role) last.parts?.push({ text });
+        else contents.push(toContent({ ...turn, text }));
+    }
+    // The new message is a user turn: a trailing user turn would make two in a row.
+    if (contents.at(-1)?.role === 'user') contents.pop();
+    return contents;
+}
+
+/** For logs: the shape of a rejected request, without any message text. */
+function describeRequest(contents: Content[], toolbox: ChatToolbox | undefined): string {
+    const roles = contents.map((content) => (content.role === 'model' ? 'M' : 'U')).join('');
+    const parts = contents.flatMap((content) => content.parts ?? []).map((part) => Object.keys(part).join('+'));
+    return `turns=${contents.length} roles=${roles} parts=${[...new Set(parts)].join(',')} tools=${toolbox ? 'yes' : 'no'}`;
 }

@@ -22,6 +22,8 @@ export function createChatService(logger: Pick<ChatJobDeps['logger'], 'warn' | '
             logger.warn(
                 `[chat] Gemini rejected the music tools, answering without them: ${describeGeminiError(error)}`
             ),
+        onBadRequest: (model, summary, error) =>
+            logger.warn(`[chat] ${model} returned 400 (${summary}): ${describeGeminiError(error)}`),
         onGenerated: (model, ms) => logger.info(`[chat] ${model} answered in ${(ms / 1000).toFixed(1)}s`),
         historyLimit: env.CHATBOT_HISTORY_LIMIT
     });
