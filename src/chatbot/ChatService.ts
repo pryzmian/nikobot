@@ -5,6 +5,8 @@ import type { HistoryRepository } from './HistoryRepository';
 export interface ChatServiceOptions {
     apiKey: string;
     model: string;
+    /** Gemini API version, e.g. `v1beta` (needed for `-latest` aliases) or `v1`. */
+    apiVersion: string;
     /** Max stored turns per guild (user + model). */
     historyLimit: number;
     maxOutputTokens?: number;
@@ -42,7 +44,9 @@ export class ChatService {
         private readonly history: HistoryRepository,
         private readonly options: ChatServiceOptions
     ) {
-        this.ai = new GoogleGenAI({ apiKey: options.apiKey });
+        // @google/genai 3.x talks to `v1` by default, where `-latest` aliases such as
+        // `gemini-flash-latest` don't exist (404 NOT_FOUND). `v1beta` serves every model.
+        this.ai = new GoogleGenAI({ apiKey: options.apiKey, apiVersion: options.apiVersion });
     }
 
     public async reply(guildId: string, author: ChatAuthor, prompt: string): Promise<ChatReply> {

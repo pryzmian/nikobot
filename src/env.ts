@@ -23,6 +23,7 @@ const schema = z.object({
 
     GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
     GEMINI_MODEL: z.string().default('gemini-flash-latest'),
+    GEMINI_API_VERSION: z.string().default('v1beta'),
     CHATBOT_HISTORY_LIMIT: z.coerce.number().int().positive().default(30),
     /** `inline`: the bot process also runs the chat worker. `external`: run `pnpm worker` separately. */
     CHAT_WORKER_MODE: z.enum(['inline', 'external']).default('inline'),

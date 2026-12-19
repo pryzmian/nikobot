@@ -11,6 +11,7 @@ export function createChatService(): ChatService {
     return new ChatService(new MongoHistoryRepository(), {
         apiKey: env.GEMINI_API_KEY,
         model: env.GEMINI_MODEL,
+        apiVersion: env.GEMINI_API_VERSION,
         historyLimit: env.CHATBOT_HISTORY_LIMIT
     });
 }

@@ -20,7 +20,7 @@ function hintFor(status: number, reason?: string): string | undefined {
     if (reason === 'API_KEY_INVALID' || status === 401 || status === 403) {
         return 'Check GEMINI_API_KEY (and that the key has the Gemini API enabled).';
     }
-    if (status === 404) return 'Check GEMINI_MODEL: the model was not found.';
+    if (status === 404) return 'Check GEMINI_MODEL (and GEMINI_API_VERSION: `-latest` aliases only exist on v1beta).';
     if (status === 400) return 'Check GEMINI_API_KEY and GEMINI_MODEL.';
     if (status === 429) return 'Gemini quota exceeded: lower CHAT_RATE_MAX or raise the quota.';
     return undefined;
