@@ -18,6 +18,10 @@ export function createChatService(logger: Pick<ChatJobDeps['logger'], 'warn' | '
         thinkingBudget: env.GEMINI_THINKING_BUDGET,
         onFallback: (from, to, error) =>
             logger.warn(`[chat] ${from} failed, trying ${to}: ${describeGeminiError(error)}`),
+        onToolsRejected: (error) =>
+            logger.warn(
+                `[chat] Gemini rejected the music tools, answering without them: ${describeGeminiError(error)}`
+            ),
         onGenerated: (model, ms) => logger.info(`[chat] ${model} answered in ${(ms / 1000).toFixed(1)}s`),
         historyLimit: env.CHATBOT_HISTORY_LIMIT
     });

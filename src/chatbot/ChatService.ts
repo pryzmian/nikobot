@@ -33,6 +33,8 @@ export interface ChatServiceOptions {
     fallbackModels?: string[];
     /** Called when a model fails with a retryable error and the next one is tried. */
     onFallback?: (from: string, to: string, error: unknown) => void;
+    /** Called when Gemini rejects the request with tools (400) and the reply is retried without them. */
+    onToolsRejected?: (error: unknown) => void;
     /** Called after each successful generation, with the model that answered and how long it took. */
     onGenerated?: (model: string, ms: number) => void;
     /** Per-request limit; a model that takes longer counts as failed and the next one is tried. */
@@ -88,12 +90,13 @@ export class ChatService {
         });
     }
 
-    public async reply(guildId: string, author: ChatAuthor, prompt: string, toolbox?: ChatToolbox): Promise<ChatReply> {
+    public async reply(guildId: string, author: ChatAuthor, prompt: string, tools?: ChatToolbox): Promise<ChatReply> {
         const previous = await this.history.get(guildId);
         const userText = `${author.displayName}: ${prompt}`;
 
         const contents: Content[] = [...previous.map(toContent), { role: 'user', parts: [{ text: userText }] }];
         const toolMessages: string[] = [];
+        let toolbox = tools;
         let text: string | undefined;
 
         for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -104,6 +107,13 @@ export class ChatService {
             } catch (error) {
                 // A tool already ran (e.g. music started): don't throw, or the job retry would run it again.
                 if (toolMessages.length) break;
+                // The model refused the tool setup itself: still answer, just without music.
+                if (toolbox && isBadRequest(error)) {
+                    this.options.onToolsRejected?.(error);
+                    toolbox = undefined;
+                    round--;
+                    continue;
+                }
                 throw error;
             }
 
@@ -209,6 +219,11 @@ export class ChatService {
     public reset(guildId: string): Promise<boolean> {
         return this.history.reset(guildId);
     }
+}
+
+/** A 400 that isn't about the key: the request shape (e.g. tool declarations) was rejected. */
+function isBadRequest(error: unknown): boolean {
+    return error instanceof ApiError && error.status === 400 && !error.message.includes('API_KEY_INVALID');
 }
 
 /** Overloaded, out of quota, or too slow (the SDK aborts the request on `timeoutMs`): another model may do better. */

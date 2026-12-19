@@ -1,4 +1,4 @@
-import type { FunctionDeclaration } from '@google/genai';
+import { type FunctionDeclaration, Type } from '@google/genai';
 
 /**
  * Music tools the chatbot (Gemini function calling) can use. This file only describes them and
@@ -60,15 +60,19 @@ export const MUSIC_TOOL_INSTRUCTION = [
     'played or changed unless the tool said so. Keep confirmations short and do not repeat full URLs.'
 ].join(' ');
 
+/**
+ * `parameters` (Gemini's OpenAPI-style schema) rather than `parametersJsonSchema`: every model accepts it.
+ * A tool without arguments has no `parameters` at all (an OBJECT with no properties is rejected).
+ */
 export const MUSIC_TOOL_DECLARATIONS: FunctionDeclaration[] = [
     {
         name: 'search_music',
         description: 'Searches for songs without playing anything. Returns titles, authors, durations and urls.',
-        parametersJsonSchema: {
-            type: 'object',
+        parameters: {
+            type: Type.OBJECT,
             properties: {
-                query: { type: 'string', description: 'Song name, artist, or both.' },
-                limit: { type: 'integer', minimum: 1, maximum: 10, description: 'How many results (default 5).' }
+                query: { type: Type.STRING, description: 'Song name, artist, or both.' },
+                limit: { type: Type.INTEGER, description: 'How many results, 1 to 10 (default 5).' }
             },
             required: ['query']
         }
@@ -78,34 +82,35 @@ export const MUSIC_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         description:
             "Joins the requesting user's voice channel and plays a song, or adds it to the queue if something is already playing. " +
             'Accepts a search text, a song/playlist URL, or a url returned by search_music. Playlists are queued whole.',
-        parametersJsonSchema: {
-            type: 'object',
+        parameters: {
+            type: Type.OBJECT,
             properties: {
-                query: { type: 'string', description: 'What to play: "artist - song", free text, or a URL.' }
+                query: { type: Type.STRING, description: 'What to play: "artist - song", free text, or a URL.' }
             },
             required: ['query']
         }
     },
     {
         name: 'get_music_queue',
-        description: 'Returns the track playing now, the next tracks in the queue, and the player state.',
-        parametersJsonSchema: { type: 'object', properties: {} }
+        description: 'Returns the track playing now, the next tracks in the queue, and the player state.'
     },
     {
         name: 'control_music',
         description: 'Controls the current player: pause, resume, skip, previous (go back), stop (and leave), shuffle.',
-        parametersJsonSchema: {
-            type: 'object',
-            properties: { action: { type: 'string', enum: [...MUSIC_CONTROL_ACTIONS] } },
+        parameters: {
+            type: Type.OBJECT,
+            properties: {
+                action: { type: Type.STRING, format: 'enum', enum: [...MUSIC_CONTROL_ACTIONS] }
+            },
             required: ['action']
         }
     },
     {
         name: 'set_volume',
-        description: 'Sets the player volume.',
-        parametersJsonSchema: {
-            type: 'object',
-            properties: { volume: { type: 'integer', minimum: 0, maximum: 100 } },
+        description: 'Sets the player volume, from 0 to 100.',
+        parameters: {
+            type: Type.OBJECT,
+            properties: { volume: { type: Type.INTEGER, description: 'From 0 to 100.' } },
             required: ['volume']
         }
     }

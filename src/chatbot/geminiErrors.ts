@@ -4,10 +4,19 @@ import { ApiError } from '@google/genai';
 function parseApiError(error: ApiError): { message: string; status?: string; reason?: string } {
     try {
         const body = JSON.parse(error.message) as {
-            error?: { message?: string; status?: string; details?: { reason?: string }[] };
+            error?: {
+                message?: string;
+                status?: string;
+                details?: { reason?: string; fieldViolations?: { field?: string; description?: string }[] }[];
+            };
         };
+        // A 400 often only says "invalid argument"; the field violations name the culprit.
+        const violations = (body.error?.details ?? [])
+            .flatMap((detail) => detail.fieldViolations ?? [])
+            .map((violation) => [violation.field, violation.description].filter(Boolean).join(': '));
+        const message = body.error?.message ?? error.message;
         return {
-            message: body.error?.message ?? error.message,
+            message: violations.length ? `${message} [${violations.join('; ')}]` : message,
             status: body.error?.status,
             reason: body.error?.details?.find((detail) => detail.reason)?.reason
         };
