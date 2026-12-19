@@ -36,7 +36,7 @@ const schema = z.object({
             value
                 .split(',')
                 .map((model) => model.trim())
-                .filter(Boolean)
+                .filter((model) => model && model !== 'none')
         ),
     CHATBOT_HISTORY_LIMIT: z.coerce.number().int().positive().default(30),
     /** `inline`: the bot process also runs the chat worker. `external`: run `pnpm worker` separately. */
@@ -59,7 +59,13 @@ const schema = z.object({
     MUSIC_EMPTY_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000)
 });
 
-const parsed = schema.safeParse(process.env);
+/**
+ * `KEY=` in .env (or Compose) means "not set". Without this, `z.coerce.number()` turns '' into 0:
+ * an empty GEMINI_THINKING_BUDGET sent `thinkingBudget: 0`, and an empty timeout failed validation.
+ */
+const definedEnv = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value?.trim() !== ''));
+
+const parsed = schema.safeParse(definedEnv);
 
 if (!parsed.success) {
     console.error(`Invalid environment configuration:\n${z.prettifyError(parsed.error)}`);
