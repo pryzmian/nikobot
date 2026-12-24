@@ -32,6 +32,9 @@ A Discord bot that chats with Google Gemini when you mention it and plays music.
   - Buttons that change the player need you in the bot's voice channel; viewing (queue, lyrics) doesn't.
 - **Resilience**: NodeLink session resuming plus Redis-backed queues, so the music keeps playing through a bot
   restart.
+- **Seyfert cache in Redis** (`@slipher/redis-adapter`, Redis 8+): guilds, channels, members and voice states live in
+  Redis instead of the bot's memory. It's emptied on start (the gateway re-sends every guild). On an older Redis, or with
+  `REDIS_CACHE=false`, the cache stays in memory and the bot says so on start.
 - **Idle disconnect**: the bot leaves `MUSIC_IDLE_TIMEOUT_MS` (default 3 minutes) after the queue ends. With Redis this
   is a delayed BullMQ job per guild, so a pending timeout still fires after a restart.
 - **Empty channel**: when the last person leaves the bot's voice channel (other bots don't count), the bot pauses and
@@ -180,9 +183,8 @@ Suggested next steps, highest impact first:
 1. **More BullMQ queues**: the chat queue, idle disconnect and empty-channel disconnect are done. Next:
    - Reminders and scheduled history pruning (repeatable jobs).
    - A Bull Board dashboard for owners.
-2. **Shared Redis cache adapter** (`@slipher/redis-adapter`)
-   - Keep Seyfert's cache in Redis, so restarts are warm and several processes share one cache.
-   - It's needed for item 3. Set `asyncCache: true` in `InternalOptions`.
+2. **Shared Redis cache adapter**: done (`src/cache/RedisCache.ts`, `asyncCache: true`). For item 3, stop emptying it on
+   start once several processes share it.
 3. **Sharding with workers**: Seyfert's `WorkerManager` (`mode: 'clusters'`), or `@slipher/scaler` across hosts,
    once the bot is in about 2,500 guilds. Hoshimi players then need the guild → shard → worker mapping in
    `sendPayload`.

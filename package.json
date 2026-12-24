@@ -19,6 +19,7 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@google/genai": "^3.12.0",
+    "@slipher/redis-adapter": "^0.0.9",
     "bullmq": "^6.8.0",
     "dotenv": "^18.0.10",
     "hoshimi": "^0.6.2",

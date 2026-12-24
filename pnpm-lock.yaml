@@ -11,6 +11,9 @@ importers:
       '@google/genai':
         specifier: ^3.12.0
         version: 3.12.0
+      '@slipher/redis-adapter':
+        specifier: ^0.0.9
+        version: 0.0.9(seyfert@6.2.0)
       bullmq:
         specifier: ^6.8.0
         version: 6.8.0(ioredis@6.2.0)
@@ -340,6 +343,23 @@ packages:
 
   '@protobufjs/utf8@1.1.2':
     resolution: {integrity: sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==}
+
+  '@redis/client@6.4.0':
+    resolution: {integrity: sha512-XEFSX0W1BUVFwtWC41vk5P/U5CqvacBWypFbmYHdF1gJeIYWWmEzsM2R5mPb+65SdODFQk7xuuMPFP6s1t9nhw==}
+    engines: {node: '>= 20.0.0'}
+    peerDependencies:
+      '@node-rs/xxhash': ^1.1.0
+      '@opentelemetry/api': '>=1 <2'
+    peerDependenciesMeta:
+      '@node-rs/xxhash':
+        optional: true
+      '@opentelemetry/api':
+        optional: true
+
+  '@slipher/redis-adapter@0.0.9':
+    resolution: {integrity: sha512-Dy0ynTvH5zILg594fFnCYdVkh2z2liEDvVe+Rer4wid6zI+REp68fDvRg0up4QvXr6E0SlqS9yXUTrt8X1IpPA==}
+    peerDependencies:
+      seyfert: '>=5.1.0'
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -955,6 +975,16 @@ snapshots:
   '@protobufjs/pool@1.1.0': {}
 
   '@protobufjs/utf8@1.1.2': {}
+
+  '@redis/client@6.4.0': {}
+
+  '@slipher/redis-adapter@0.0.9(seyfert@6.2.0)':
+    dependencies:
+      '@redis/client': 6.4.0
+      seyfert: 6.2.0
+    transitivePeerDependencies:
+      - '@node-rs/xxhash'
+      - '@opentelemetry/api'
 
   '@standard-schema/spec@1.1.0': {}
 

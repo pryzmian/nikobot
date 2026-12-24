@@ -50,6 +50,8 @@ const schema = z.object({
 
     MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
     REDIS_URL: z.string().optional(),
+    /** Keep Seyfert's cache in Redis (needs Redis 8+) when REDIS_URL is set. `false` keeps it in memory. */
+    REDIS_CACHE: bool.default(true),
 
     NODELINK_HOST: z.string().default('localhost'),
     NODELINK_PORT: z.coerce.number().int().positive().default(2333),

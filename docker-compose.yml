@@ -47,7 +47,8 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    # 8+: Seyfert's Redis cache adapter needs it.
+    image: redis:8-alpine
     # noeviction: BullMQ must never have its job keys evicted.
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     volumes: [redis-data:/data]
