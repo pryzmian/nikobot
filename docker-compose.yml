@@ -4,6 +4,8 @@ services:
   bot:
     build: .
     env_file: .env
+    # Keeps the command cache across rebuilds, so commands are only re-uploaded when they change.
+    volumes: [bot-cache:/app/.cache]
     environment:
       MONGODB_URI: mongodb://mongo:27017/nikobot
       REDIS_URL: redis://redis:6379
@@ -58,5 +60,6 @@ networks:
     name: nodelink_default
 
 volumes:
+  bot-cache:
   mongo-data:
   redis-data:

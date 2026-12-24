@@ -2,5 +2,6 @@
 /dist
 /.env
 /commands.json
+/.cache
 *.log
 /nodelink/config.js

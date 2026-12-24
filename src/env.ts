@@ -18,6 +18,8 @@ const bool = z
 
 const schema = z.object({
     NODE_ENV: z.enum(['development', 'production']).default('development'),
+    /** Seyfert's command cache: commands are only re-uploaded when they change. Must be writable. */
+    COMMANDS_CACHE_PATH: z.string().default('.cache/commands.json'),
     DISCORD_TOKEN: z.string().min(1, 'DISCORD_TOKEN is required'),
     OWNER_IDS: csv,
 

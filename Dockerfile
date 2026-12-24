@@ -14,5 +14,7 @@ ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
+# Writable by the unprivileged user: Seyfert's command cache (COMMANDS_CACHE_PATH) lives here.
+RUN mkdir -p /app/.cache && chown node:node /app/.cache
 USER node
 CMD ["node", "--enable-source-maps", "dist/index.js"]
