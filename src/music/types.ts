@@ -22,6 +22,12 @@ declare module 'hoshimi' {
         aloneSince: number;
         /** The player was paused because the channel emptied, so it resumes when someone rejoins. */
         pausedByEmpty: boolean;
+        /** Autoplay mode (see music/autoplay.ts); `enabledAutoplay` mirrors `mode !== 'off'`. */
+        autoplayMode: string;
+        /** Ids and song keys played this session, newest first: autoplay never picks them again. */
+        autoplayPlayed: string[];
+        /** Artists whose autoplay tracks were skipped early: left out for the session. */
+        autoplayDisliked: string[];
         /** Filter preset applied with /filter or the menus (`off` or a key of FILTER_PRESETS). */
         activeFilter: string;
     }

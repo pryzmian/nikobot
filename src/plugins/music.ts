@@ -2,6 +2,7 @@ import type { Worker } from 'bullmq';
 import { type HoshimiOptions, SearchSources } from 'hoshimi';
 import { type Client, createPlugin, type UsingClient } from 'seyfert';
 import { env } from '../env';
+import { fillAutoplay } from '../music/autoplay';
 import { disconnectIfIdle } from '../music/idle';
 import { MusicController } from '../music/MusicController';
 import { NikoHoshimi } from '../music/NikoHoshimi';
@@ -43,7 +44,13 @@ export const musicPlugin = createPlugin({
                 },
                 queueOptions: {
                     maxHistory: 25,
-                    autoPlay: false, // toggled per guild with /autoplay (player.data "enabledAutoplay")
+                    autoPlay: false, // per guild: /autoplay sets player.data "autoplayMode" and "enabledAutoplay"
+                    // Runs when the queue ends and autoplay is on (normally the queue was already filled ahead in trackStart).
+                    autoplayFn: async (player, lastTrack) => {
+                        await fillAutoplay(player, lastTrack).catch((error: unknown) =>
+                            client.logger.warn('[music] Autoplay failed:', error)
+                        );
+                    },
                     ...(base.redis ? { storage: new RedisQueueStorage(base.redis) } : {})
                 },
                 playerOptions: {

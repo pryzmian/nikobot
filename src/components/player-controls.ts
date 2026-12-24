@@ -1,6 +1,7 @@
 import { ComponentCommand, type ComponentContext, Middlewares } from 'seyfert';
 import { CustomIds } from '../constants';
 import { PlayerActions } from '../music/actions';
+import { ensureUpcoming, getAutoplayMode, nextAutoplayMode, setAutoplayMode } from '../music/autoplay';
 import { refreshNowPlaying } from '../music/nowPlaying';
 import { nextLoopMode, nowPlayingView, type PlayerAction, v2, volumeAfter } from '../music/ui';
 
@@ -39,7 +40,11 @@ export default class PlayerControls extends ComponentCommand {
                 player.setLoop(nextLoopMode(player.loop));
                 break;
             case 'autoplay':
-                await player.data.set('enabledAutoplay', !(await player.data.get('enabledAutoplay')));
+                // Cycles off → similares → mismo artista → descubrir → off, and picks the next tracks right away.
+                // Picking searches the node (a few seconds in "descubrir"): acknowledge first.
+                await ctx.deferUpdate();
+                await setAutoplayMode(player, nextAutoplayMode(await getAutoplayMode(player)));
+                await ensureUpcoming(player).catch(() => 0);
                 break;
             case 'voldown':
             case 'volup':
@@ -49,7 +54,9 @@ export default class PlayerControls extends ComponentCommand {
 
         const track = player.queue.current;
         if (!track) return ctx.deferUpdate();
-        await ctx.update(v2([await nowPlayingView(player, track)]));
+        const view = v2([await nowPlayingView(player, track)]);
+        if (action === 'autoplay') await ctx.editResponse(view);
+        else await ctx.update(view);
         // Pressed on a /nowplaying copy: keep the real "Now playing" message in step too.
         await refreshNowPlaying(ctx.client, player, ctx.interaction.message.id);
     }

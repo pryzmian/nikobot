@@ -10,6 +10,7 @@ import {
     type MusicToolResult
 } from '../chatbot/musicTools';
 import { PlayerActions } from './actions';
+import { AUTOPLAY_MODES, ensureUpcoming, isAutoplayMode, removeQueuedAutoplay, setAutoplayMode } from './autoplay';
 import { refreshNowPlaying } from './nowPlaying';
 import type { TrackRequesterData } from './types';
 import { formatDuration } from './ui';
@@ -66,6 +67,8 @@ export class MusicController {
             });
 
         if (!player.connected) await player.connect();
+        // Someone chose a song: it goes before the autoplay picks, which are dropped and picked again after it.
+        await removeQueuedAutoplay(player);
 
         const isPlaylist = result.loadType === LoadType.Playlist;
         const tracks = isPlaylist ? result.tracks : [result.tracks[0]];
@@ -120,6 +123,8 @@ export class MusicController {
                 return await this.control(call.context, String(call.args.action ?? ''));
             case 'set_volume':
                 return await this.volume(call.context, Number(call.args.volume));
+            case 'set_autoplay':
+                return await this.autoplay(call.context, call.args.mode);
         }
     }
 
@@ -222,6 +227,21 @@ export class MusicController {
         if (!access.ok) return access.result;
         await access.player.setVolume(Math.round(volume));
         return { ok: true, message: `Volume set to ${Math.round(volume)}%.` };
+    }
+
+    private async autoplay(context: MusicToolContext, mode: unknown): Promise<MusicToolResult> {
+        if (!isAutoplayMode(mode)) return { ok: false, message: 'Unknown autoplay mode.' };
+        const access = await this.playerFor(context);
+        if (!access.ok) return access.result;
+        await setAutoplayMode(access.player, mode);
+        const added = await ensureUpcoming(access.player);
+        return {
+            ok: true,
+            message:
+                mode === 'off'
+                    ? 'Autoplay turned off.'
+                    : `Autoplay set to "${AUTOPLAY_MODES[mode].label}"${added ? `, ${added} tracks queued` : ''}.`
+        };
     }
 
     /** Same rules as the slash commands: a player must exist and the user must be in its channel. */

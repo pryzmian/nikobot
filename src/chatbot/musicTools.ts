@@ -11,7 +11,8 @@ export const MUSIC_TOOL_NAMES = [
     'play_music',
     'get_music_queue',
     'control_music',
-    'set_volume'
+    'set_volume',
+    'set_autoplay'
 ] as const;
 export type MusicToolName = (typeof MUSIC_TOOL_NAMES)[number];
 
@@ -112,6 +113,19 @@ export const MUSIC_TOOL_DECLARATIONS: FunctionDeclaration[] = [
             type: Type.OBJECT,
             properties: { volume: { type: Type.INTEGER, description: 'From 0 to 100.' } },
             required: ['volume']
+        }
+    },
+    {
+        name: 'set_autoplay',
+        description:
+            'Sets what plays when the queue runs out: off, similar (songs like the last one), artist (more of the same ' +
+            'artist) or discovery (a mix of the whole session, favouring new artists).',
+        parameters: {
+            type: Type.OBJECT,
+            properties: {
+                mode: { type: Type.STRING, format: 'enum', enum: ['off', 'similar', 'artist', 'discovery'] }
+            },
+            required: ['mode']
         }
     }
 ];

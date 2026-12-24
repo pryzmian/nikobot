@@ -1,4 +1,5 @@
 import type { Player } from 'hoshimi';
+import { noteSkip } from './autoplay';
 
 /**
  * Player operations shared by slash commands and the now-playing buttons,
@@ -6,6 +7,7 @@ import type { Player } from 'hoshimi';
  */
 export const PlayerActions = {
     async skip(player: Player): Promise<string> {
+        await noteSkip(player);
         const autoplay = Boolean(await player.data.get('enabledAutoplay'));
         if (!player.queue.size && !autoplay) {
             await player.stop({ destroy: false });

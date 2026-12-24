@@ -15,6 +15,7 @@ import {
 import { Colors, CustomIds, Emojis } from '../constants';
 import { container, text_ } from '../utils/messages';
 import { truncate } from '../utils/text';
+import { AUTOPLAY_MODES, getAutoplayMode, isAutoplayTrack } from './autoplay';
 import { activeFilter, FILTER_PRESETS, type FilterChoice, type FilterPreset, filterLabel } from './filters';
 
 export { errorNotice, notice, v2 } from '../utils/messages';
@@ -33,7 +34,7 @@ const VOLUME_STEP = 10;
 /** A track as the queue may hold it: lazy playlist entries only carry partial info. */
 interface TrackLike {
     info: { title: string; author?: string; uri?: string; length?: number; isStream?: boolean };
-    requester?: { username?: string } | null;
+    requester?: { id?: string; username?: string } | null;
 }
 
 function separator(spacing = Spacing.Small): Separator {
@@ -106,7 +107,8 @@ const playerButton = (action: PlayerAction) => new Button().setCustomId(`${Custo
 
 /** "Now playing": track with artwork, progress, state, what's next, controls and a filter menu. */
 export async function nowPlayingView(player: Player, track: Track): Promise<Container> {
-    const autoplay = Boolean(await player.data.get('enabledAutoplay'));
+    const autoplayMode = await getAutoplayMode(player);
+    const autoplay = autoplayMode !== 'off';
     const filter = await activeFilter(player);
     const upcoming = player.queue.tracks as TrackLike[];
 
@@ -116,7 +118,9 @@ export async function nowPlayingView(player: Player, track: Track): Promise<Cont
             `-# ${heading}`,
             `### ${trackLink(track)}`,
             track.info.author,
-            `-# Pedido por ${track.requester.username}`
+            isAutoplayTrack(track)
+                ? `-# ${Emojis.autoplay} Elegida por el autoplay (${AUTOPLAY_MODES[autoplayMode].label})`
+                : `-# Pedido por ${track.requester.username}`
         ].join('\n')
     );
 
@@ -127,7 +131,7 @@ export async function nowPlayingView(player: Player, track: Track): Promise<Cont
     const state = [
         `Volumen **${player.volume}%**`,
         `Repetir **${loopLabel(player.loop)}**`,
-        `Autoplay **${autoplay ? 'activado' : 'desactivado'}**`,
+        `Autoplay **${AUTOPLAY_MODES[autoplayMode].label}**`,
         `Filtro **${filterLabel(filter)}**`
     ].join(' · ');
 
@@ -153,7 +157,7 @@ export async function nowPlayingView(player: Player, track: Track): Promise<Cont
             .setStyle(player.loop === LoopMode.Off ? ButtonStyle.Secondary : ButtonStyle.Success),
         playerButton('autoplay')
             .setEmoji(Emojis.autoplay)
-            .setLabel('Autoplay')
+            .setLabel(autoplay ? `Autoplay: ${AUTOPLAY_MODES[autoplayMode].label}` : 'Autoplay')
             .setStyle(autoplay ? ButtonStyle.Success : ButtonStyle.Secondary),
         playerButton('voldown')
             .setEmoji(Emojis.volumeDown)

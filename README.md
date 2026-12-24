@@ -14,6 +14,14 @@ A Discord bot that chats with Google Gemini when you mention it and plays music.
   See [Music tools](#music-tools-gemini-function-calling).
 - **Music**: `/play` (with search autocomplete), `/skip`, `/previous`, `/pause`, `/stop`, `/queue`, `/nowplaying`,
   `/volume`, `/loop`, `/shuffle`, `/seek`, `/autoplay`, `/filter`, `/lyrics`.
+- **Advanced autoplay** (`/autoplay mode:…`, the 📻 button cycles modes, or ask the chatbot):
+  - Modes: *similares* (YouTube mix of the last song), *mismo artista*, *descubrir* (mixes of several songs of the
+    session, favouring new artists). Works from any source: other seeds are matched on YouTube Music first.
+  - Never repeats a song in the session (nor another upload of it), skips streams and tracks under 1 min or over
+    10 min, and limits one song per artist per batch.
+  - An autoplay track skipped in its first 30 s leaves its artist out for the session.
+  - Fills ahead when the last song starts, so "up next" shows the pick; a song someone asks for replaces the queued
+    picks, and the next ones follow it. Off while repeating.
 - **Music UI (Components V2)**: every music message is a V2 container (in Spanish).
   - *Now playing*: artwork, progress, volume/loop/autoplay/filter, what's next, playback buttons, loop/autoplay/volume
     buttons, a filter menu, and "Letra" / "Cola" buttons that answer privately. It is edited in place whenever the
@@ -67,6 +75,7 @@ src/
 │  ├─ RedisQueueStorage.ts QueueStorageAdapter backed by Redis
 │  ├─ MusicController.ts  /play's enqueue and the chatbot's music tools
 │  ├─ actions.ts          Player operations shared by commands and buttons
+│  ├─ autoplay.ts         Advanced autoplay: modes, picking, session memory
 │  ├─ filters.ts          Filter presets and the active one (player.data)
 │  └─ ui.ts, nowPlaying.ts Components V2 views (now playing, queue, filters, lyrics), in-place refresh
 ├─ worker.ts              Standalone chat worker entrypoint (`pnpm worker`)
