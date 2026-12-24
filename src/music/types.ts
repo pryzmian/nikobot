@@ -22,5 +22,7 @@ declare module 'hoshimi' {
         aloneSince: number;
         /** The player was paused because the channel emptied, so it resumes when someone rejoins. */
         pausedByEmpty: boolean;
+        /** Filter preset applied with /filter or the menus (`off` or a key of FILTER_PRESETS). */
+        activeFilter: string;
     }
 }

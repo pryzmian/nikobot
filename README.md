@@ -13,8 +13,15 @@ A Discord bot that chats with Google Gemini when you mention it and plays music.
   (`@Niko pon algo de Bad Bunny`, `@Niko búscame canciones de lofi`, `@Niko salta esta`, `@Niko baja el volumen a 30`).
   See [Music tools](#music-tools-gemini-function-calling).
 - **Music**: `/play` (with search autocomplete), `/skip`, `/previous`, `/pause`, `/stop`, `/queue`, `/nowplaying`,
-  `/volume`, `/loop`, `/shuffle`, `/seek`, `/autoplay`, `/filter`, `/lyrics`. The "Now playing" message has
-  control buttons.
+  `/volume`, `/loop`, `/shuffle`, `/seek`, `/autoplay`, `/filter`, `/lyrics`.
+- **Music UI (Components V2)**: every music message is a V2 container (in Spanish).
+  - *Now playing*: artwork, progress, volume/loop/autoplay/filter, what's next, playback buttons, loop/autoplay/volume
+    buttons, a filter menu, and "Letra" / "Cola" buttons that answer privately. It is edited in place whenever the
+    player changes (buttons, commands or the chatbot).
+  - *Queue* (`/queue` or "Cola", private): 10 tracks per page with « ‹ › » buttons, "jump to" and "remove" menus
+    (checked against the queue as it is now), shuffle and clear.
+  - *Filters* (`/filter` without a preset): each preset with an Apply button, a compact menu and a reset button.
+  - Buttons that change the player need you in the bot's voice channel; viewing (queue, lyrics) doesn't.
 - **Resilience**: NodeLink session resuming plus Redis-backed queues, so the music keeps playing through a bot
   restart.
 - **Idle disconnect**: the bot leaves `MUSIC_IDLE_TIMEOUT_MS` (default 3 minutes) after the queue ends. With Redis this
@@ -60,7 +67,8 @@ src/
 │  ├─ RedisQueueStorage.ts QueueStorageAdapter backed by Redis
 │  ├─ MusicController.ts  /play's enqueue and the chatbot's music tools
 │  ├─ actions.ts          Player operations shared by commands and buttons
-│  └─ ui.ts, nowPlaying.ts Embeds, buttons, formatting
+│  ├─ filters.ts          Filter presets and the active one (player.data)
+│  └─ ui.ts, nowPlaying.ts Components V2 views (now playing, queue, filters, lyrics), in-place refresh
 ├─ worker.ts              Standalone chat worker entrypoint (`pnpm worker`)
 ├─ queues/chat.ts         BullMQ chat queue: dispatchers, worker, retry / rate-limit policy
 ├─ queues/musicTools.ts   Music tool calls: in-process, or chat worker → bot over BullMQ
@@ -70,7 +78,7 @@ src/
 │                         musicTools (Gemini function declarations)
 ├─ middlewares/           musicReady, inVoice, sameVoice, hasPlayer (passes the player via ctx.metadata)
 ├─ commands/              Slash commands (general/, music/, chatbot/)
-├─ components/            Persistent button handlers
+├─ components/            Button and menu handlers: player:*, queue:*, filter:* (see CustomIds in constants.ts)
 └─ events/
    ├─ discord/            Gateway events: botReady, raw (voice → Hoshimi), messageCreate (chatbot),
    │                      voiceStateUpdate (empty-channel check)

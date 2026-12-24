@@ -1,5 +1,7 @@
 import { Command, type CommandContext, Declare, Middlewares } from 'seyfert';
-import { infoEmbed } from '../../music/ui';
+import { Emojis } from '../../constants';
+import { refreshNowPlaying } from '../../music/nowPlaying';
+import { notice } from '../../music/ui';
 
 @Declare({ name: 'autoplay', description: 'Keep playing related tracks when the queue ends', contexts: ['Guild'] })
 @Middlewares(['hasPlayer', 'sameVoice'])
@@ -8,6 +10,7 @@ export default class AutoplayCommand extends Command {
         const { player } = ctx.metadata.hasPlayer;
         const enabled = !(await player.data.get('enabledAutoplay'));
         await player.data.set('enabledAutoplay', enabled);
-        await ctx.write({ embeds: [infoEmbed(`📻 Autoplay is now **${enabled ? 'enabled' : 'disabled'}**.`)] });
+        await ctx.write(notice(`${Emojis.autoplay} Autoplay **${enabled ? 'activado' : 'desactivado'}**.`));
+        await refreshNowPlaying(ctx.client, player);
     }
 }

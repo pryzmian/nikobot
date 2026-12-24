@@ -1,4 +1,4 @@
-import { LoopMode, type Player } from 'hoshimi';
+import type { Player } from 'hoshimi';
 
 /**
  * Player operations shared by slash commands and the now-playing buttons,
@@ -9,38 +9,34 @@ export const PlayerActions = {
         const autoplay = Boolean(await player.data.get('enabledAutoplay'));
         if (!player.queue.size && !autoplay) {
             await player.stop({ destroy: false });
-            return 'Skipped. The queue is now empty.';
+            return 'Saltada. La cola quedó vacía.';
         }
         await player.skip({ throwError: false });
-        return 'Skipped to the next track.';
+        return 'Saltada: pasando a la siguiente canción.';
     },
 
     async previous(player: Player): Promise<string> {
         const previous = await player.queue.previous(true);
-        if (!previous) return 'There is no previous track.';
+        if (!previous) return 'No hay una canción anterior.';
 
         if (player.queue.current) await player.queue.unshift(player.queue.current);
         await player.play({ track: previous });
-        return 'Playing the previous track.';
+        return 'Volviendo a la canción anterior.';
     },
 
     async togglePause(player: Player): Promise<string> {
         const paused = await player.setPaused(!player.paused);
-        return paused ? 'Paused the player.' : 'Resumed the player.';
+        return paused ? 'Música en pausa.' : 'Música reanudada.';
     },
 
     async shuffle(player: Player): Promise<string> {
-        if (player.queue.size < 2) return 'Not enough tracks in the queue to shuffle.';
+        if (player.queue.size < 2) return 'No hay suficientes canciones en la cola para mezclar.';
         await player.queue.shuffle();
-        return `Shuffled ${player.queue.size} tracks.`;
+        return `Mezcladas ${player.queue.size} canciones.`;
     },
 
     async stop(player: Player): Promise<string> {
         await player.destroy({ reason: 'Player-Requested' });
-        return 'Stopped the music and left the voice channel.';
-    },
-
-    loopLabel(mode: LoopMode): string {
-        return mode === LoopMode.Track ? 'the current track' : mode === LoopMode.Queue ? 'the queue' : 'off';
+        return 'Música detenida. Salí del canal de voz.';
     }
 };

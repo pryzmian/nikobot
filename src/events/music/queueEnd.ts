@@ -2,7 +2,7 @@ import { createEvent } from 'seyfert';
 import { Emojis } from '../../constants';
 import { env } from '../../env';
 import { clearNowPlaying } from '../../music/nowPlaying';
-import { infoEmbed } from '../../music/ui';
+import { notice } from '../../music/ui';
 
 export default createEvent({
     data: { name: 'queueEnd' },
@@ -11,9 +11,10 @@ export default createEvent({
 
         if (player.textId) {
             await client.messages
-                .write(player.textId, {
-                    embeds: [infoEmbed(`${Emojis.music} The queue has ended. Use \`/play\` to add more songs!`)]
-                })
+                .write(
+                    player.textId,
+                    notice(`${Emojis.music} Se acabó la cola. Usa \`/play\` o pídeme una canción para seguir.`)
+                )
                 .catch(() => null);
         }
 

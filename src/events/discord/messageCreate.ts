@@ -1,6 +1,6 @@
 import { createEvent } from 'seyfert';
 import { Colors, Emojis } from '../../constants';
-import { infoEmbed } from '../../music/ui';
+import { notice } from '../../utils/messages';
 
 /**
  * Mention the bot (`@Niko question`) to talk with the Gemini chatbot.
@@ -22,11 +22,11 @@ export default createEvent({
 
         const waitMs = await client.chatLimiter.hit(`${message.guildId}:${message.author.id}`);
         if (waitMs > 0) {
-            await message.reply({
-                embeds: [
-                    infoEmbed(`${Emojis.error} Slow down! Try again in ${Math.ceil(waitMs / 1000)}s.`, Colors.Warning)
-                ]
-            });
+            await message.reply(
+                notice(`${Emojis.error} ¡Más despacio! Vuelve a intentarlo en ${Math.ceil(waitMs / 1000)} s.`, {
+                    color: Colors.Warning
+                })
+            );
             return;
         }
 

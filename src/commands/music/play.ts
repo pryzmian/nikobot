@@ -1,7 +1,8 @@
 import { Command, type CommandContext, createStringOption, Declare, Middlewares, Options } from 'seyfert';
-import { Colors, Emojis } from '../../constants';
+import { Emojis } from '../../constants';
+import { refreshNowPlaying } from '../../music/nowPlaying';
 import type { TrackRequesterData } from '../../music/types';
-import { infoEmbed, trackLength, trackLink } from '../../music/ui';
+import { errorNotice, notice, trackLength, trackLink } from '../../music/ui';
 import { truncate } from '../../utils/text';
 
 const options = {
@@ -53,14 +54,19 @@ export default class PlayCommand extends Command {
         });
 
         if (!result.ok) {
-            return ctx.editOrReply({ embeds: [infoEmbed(`${Emojis.error} ${result.reason}`, Colors.Error)] });
+            return ctx.editOrReply(errorNotice(result.reason, { ephemeral: false }));
         }
 
         const { tracks, playlistName } = result;
         const description = playlistName
-            ? `${Emojis.success} Queued playlist **${playlistName}** with \`${tracks.length}\` tracks.`
-            : `${Emojis.success} Queued ${trackLink(tracks[0])} \`${trackLength(tracks[0])}\``;
+            ? `${Emojis.success} Playlist **${playlistName}** añadida: \`${tracks.length}\` canciones.`
+            : `${Emojis.success} Añadida ${trackLink(tracks[0])} \`${trackLength(tracks[0])}\``;
 
-        return ctx.editOrReply({ embeds: [infoEmbed(description)] });
+        await ctx.editOrReply(notice(description));
+        // Already playing: the "up next" line of the now playing message changed.
+        if (!result.startedPlaying) {
+            const player = ctx.client.music.getPlayer(ctx.guildId);
+            if (player) await refreshNowPlaying(ctx.client, player);
+        }
     }
 }

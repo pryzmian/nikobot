@@ -2,7 +2,7 @@ import type { Player } from 'hoshimi';
 import type { UsingClient } from 'seyfert';
 import { Emojis } from '../constants';
 import { env } from '../env';
-import { formatDuration, infoEmbed } from './ui';
+import { formatDuration, notice } from './ui';
 
 /** A voice change that the cache may not have applied yet when our handler runs. */
 export interface VoiceChange {
@@ -40,7 +40,7 @@ export async function countHumans(
 
 async function notify(client: UsingClient, player: Player, text: string): Promise<void> {
     if (!player.textId) return;
-    await client.messages.write(player.textId, { embeds: [infoEmbed(text)] }).catch(() => null);
+    await client.messages.write(player.textId, notice(text)).catch(() => null);
 }
 
 /**
@@ -64,8 +64,12 @@ export async function checkVoiceChannel(client: UsingClient, player: Player, cha
         }
 
         await client.musicIdle.schedule(player.guildId, env.MUSIC_EMPTY_TIMEOUT_MS, 'empty');
-        const leaving = `I'll leave in ${formatDuration(env.MUSIC_EMPTY_TIMEOUT_MS)} unless someone joins <#${player.voiceId}>.`;
-        await notify(client, player, `${Emojis.pause} Everyone left${pausedNow ? ', so I paused' : ''}. ${leaving}`);
+        const leaving = `Me iré en ${formatDuration(env.MUSIC_EMPTY_TIMEOUT_MS)} si nadie entra a <#${player.voiceId}>.`;
+        await notify(
+            client,
+            player,
+            `${Emojis.pause} Se fueron todos${pausedNow ? ', así que pausé la música' : ''}. ${leaving}`
+        );
         return;
     }
 
@@ -82,7 +86,7 @@ export async function checkVoiceChannel(client: UsingClient, player: Player, cha
         if (await player.data.get('pausedByEmpty')) {
             await player.data.delete('pausedByEmpty');
             await player.setPaused(false);
-            await notify(client, player, `${Emojis.resume} Welcome back! Resuming the music.`);
+            await notify(client, player, `${Emojis.resume} ¡Bienvenido de vuelta! Reanudo la música.`);
         }
     }
 }

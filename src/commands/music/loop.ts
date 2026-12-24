@@ -1,8 +1,8 @@
 import { LoopMode } from 'hoshimi';
 import { Command, type CommandContext, createIntegerOption, Declare, Middlewares, Options } from 'seyfert';
 import { Emojis } from '../../constants';
-import { PlayerActions } from '../../music/actions';
-import { infoEmbed } from '../../music/ui';
+import { refreshNowPlaying } from '../../music/nowPlaying';
+import { loopLabel, notice } from '../../music/ui';
 
 const options = {
     mode: createIntegerOption({
@@ -23,8 +23,7 @@ export default class LoopCommand extends Command {
     public override async run(ctx: CommandContext<typeof options, 'hasPlayer'>) {
         const { player } = ctx.metadata.hasPlayer;
         player.setLoop(ctx.options.mode);
-        await ctx.write({
-            embeds: [infoEmbed(`${Emojis.loop} Loop: **${PlayerActions.loopLabel(ctx.options.mode)}**.`)]
-        });
+        await ctx.write(notice(`${Emojis.loop} Repetir: **${loopLabel(ctx.options.mode)}**.`));
+        await refreshNowPlaying(ctx.client, player);
     }
 }

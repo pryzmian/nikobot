@@ -6,9 +6,11 @@ import {
     type MusicControlAction,
     type MusicToolCall,
     type MusicToolContext,
+    type MusicToolName,
     type MusicToolResult
 } from '../chatbot/musicTools';
 import { PlayerActions } from './actions';
+import { refreshNowPlaying } from './nowPlaying';
 import type { TrackRequesterData } from './types';
 import { formatDuration } from './ui';
 
@@ -85,27 +87,39 @@ export class MusicController {
 
     /** Entry point for the chatbot's function calls. */
     public async runTool(call: MusicToolCall): Promise<MusicToolResult> {
-        if (!isMusicToolName(call.name)) return { ok: false, message: `Unknown tool ${call.name}.` };
+        const { name } = call;
+        if (!isMusicToolName(name)) return { ok: false, message: `Unknown tool ${name}.` };
         if (!this.client.music.isUsable()) {
             return { ok: false, message: 'The music server is not available right now, try again later.' };
         }
 
         try {
-            switch (call.name) {
-                case 'search_music':
-                    return await this.search(String(call.args.query ?? ''), Number(call.args.limit ?? 5));
-                case 'play_music':
-                    return await this.play(call.context, String(call.args.query ?? ''));
-                case 'get_music_queue':
-                    return this.queue(call.context.guildId);
-                case 'control_music':
-                    return await this.control(call.context, String(call.args.action ?? ''));
-                case 'set_volume':
-                    return await this.volume(call.context, Number(call.args.volume));
-            }
+            const result = await this.dispatch({ ...call, name });
+            // Tools that change the player: keep the "Now playing" message's state lines in step.
+            // A tool that started playback gets a brand-new message from trackStart instead.
+            const changesPlayer =
+                !['search_music', 'get_music_queue'].includes(call.name) && result.nowPlaying !== true;
+            const player = this.client.music.getPlayer(call.context.guildId);
+            if (result.ok && changesPlayer && player) await refreshNowPlaying(this.client, player);
+            return result;
         } catch (error) {
             this.client.logger.error(`[music] Tool ${call.name} failed:`, error);
             return { ok: false, message: 'Something went wrong while doing that.' };
+        }
+    }
+
+    private async dispatch(call: MusicToolCall & { name: MusicToolName }): Promise<MusicToolResult> {
+        switch (call.name) {
+            case 'search_music':
+                return await this.search(String(call.args.query ?? ''), Number(call.args.limit ?? 5));
+            case 'play_music':
+                return await this.play(call.context, String(call.args.query ?? ''));
+            case 'get_music_queue':
+                return this.queue(call.context.guildId);
+            case 'control_music':
+                return await this.control(call.context, String(call.args.action ?? ''));
+            case 'set_volume':
+                return await this.volume(call.context, Number(call.args.volume));
         }
     }
 
