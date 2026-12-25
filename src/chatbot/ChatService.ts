@@ -1,6 +1,7 @@
 import {
     ApiError,
     type Content,
+    FinishReason,
     FunctionCallingConfigMode,
     type FunctionDeclaration,
     type GenerateContentResponse,
@@ -10,6 +11,7 @@ import {
     type SafetySetting
 } from '@google/genai';
 import type { ChatTurn } from '../database/models/ChatHistory';
+import { closeCodeBlock } from '../utils/text';
 import type { HistoryRepository } from './HistoryRepository';
 import { SECURITY_POLICY, wrapUserInput } from './securityPolicy';
 
@@ -46,6 +48,7 @@ export interface ChatServiceOptions {
     thinkingBudget?: number;
     /** Max stored turns per guild (user + model). */
     historyLimit: number;
+    /** Hard cap per reply, thinking tokens included. */
     maxOutputTokens?: number;
 }
 
@@ -53,6 +56,9 @@ export interface ChatAuthor {
     id: string;
     displayName: string;
 }
+
+/** Shown under a reply that ran out of tokens, so half a script doesn't pass for a complete one. */
+const CUT_OFF_NOTICE = '-# Me quedé sin espacio y esto está incompleto. Dime que siga y continúo.';
 
 /** Statuses where another model may succeed: quota is per model, and overload is per model. */
 const FALLBACK_STATUSES = new Set([429, 500, 503, 504]);
@@ -134,6 +140,7 @@ export class ChatService {
         const toolMessages: string[] = [];
         let toolbox = tools;
         let text: string | undefined;
+        let cutOff = false;
 
         for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
             let response: GenerateContentResponse;
@@ -159,6 +166,7 @@ export class ChatService {
             const modelContent = response.candidates?.[0]?.content;
             if (!toolbox || !calls?.length || !modelContent) {
                 text = response.text?.trim();
+                cutOff = Boolean(text) && response.candidates?.[0]?.finishReason === FinishReason.MAX_TOKENS;
                 break;
             }
 
@@ -188,7 +196,7 @@ export class ChatService {
             this.options.historyLimit
         );
 
-        return { ok: true, text };
+        return { ok: true, text: cutOff ? `${closeCodeBlock(text)}\n${CUT_OFF_NOTICE}` : text };
     }
 
     /** Tries the main model, then each fallback, moving on only for errors another model might not have. */
@@ -236,7 +244,7 @@ export class ChatService {
                           }
                         : {}),
                     safetySettings: SAFETY_SETTINGS,
-                    maxOutputTokens: this.options.maxOutputTokens ?? 1000,
+                    maxOutputTokens: this.options.maxOutputTokens ?? 4096,
                     ...(budget === undefined ? {} : { thinkingConfig: { thinkingBudget: budget } })
                 }
             });
