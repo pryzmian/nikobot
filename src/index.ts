@@ -22,6 +22,7 @@ const client = new Client({
     allowedMentions: { parse: ['users'], replied_user: false },
     getRC: () =>
         config.bot({
+            debug: true,
             token: env.DISCORD_TOKEN,
             intents: ['Guilds', 'GuildVoiceStates', 'GuildMessages', 'MessageContent'],
             locations: {
