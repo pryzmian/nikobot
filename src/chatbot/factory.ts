@@ -6,7 +6,7 @@ import { createDiscordReplier } from './DiscordReplier';
 import { describeGeminiError } from './geminiErrors';
 import { MongoHistoryRepository } from './HistoryRepository';
 import type { MusicToolPort } from './musicTools';
-import { shareCode } from './pastebin';
+import { shareCode } from './pastes';
 
 /** Shared by the bot (`plugins/chatbot.ts`) and the standalone worker (`worker.ts`). */
 export function createChatService(logger: Pick<ChatJobDeps['logger'], 'warn' | 'info'>): ChatService {
@@ -36,16 +36,16 @@ export function createChatJobDeps(
     logger: ChatJobDeps['logger'],
     musicTools?: MusicToolPort
 ): ChatJobDeps {
-    const pastebinKey = env.PASTEBIN_API_KEY;
+    const pastesKey = env.PASTES_API_KEY;
     return {
         chatbot,
         discord: createDiscordReplier(rest),
         logger,
         musicTools,
-        shareCode: pastebinKey
+        shareCode: pastesKey
             ? (text) =>
-                  shareCode(text, pastebinKey, (error) =>
-                      logger.warn('[chat] Could not upload code to Pastebin, it stays in the message:', error)
+                  shareCode(text, pastesKey, (error) =>
+                      logger.warn('[chat] Could not upload code to pastes.io, it stays in the message:', error)
                   )
             : undefined
     };

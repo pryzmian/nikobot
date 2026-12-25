@@ -10,9 +10,9 @@ A Discord bot that chats with Google Gemini when you mention it and plays music.
   at the newest `CHATBOT_HISTORY_LIMIT` messages. Each user is rate-limited, using Redis when it's set up and memory otherwise.
   With Redis, replies go through a BullMQ queue (see below). `/history-reset` clears a server's history.
 - **Code from the chat**: the chatbot writes code when asked, under the limits in `src/chatbot/securityPolicy.ts`
-  (nothing malicious or meant to harm). With `PASTEBIN_API_KEY` set, blocks longer than 5 lines are uploaded to
-  Pastebin (unlisted, deleted after 7 days) and the reply links to them. Pastebin allows guests about 10 pastes a day;
-  past that, or without a key, the code stays in the message.
+  (nothing malicious or meant to harm). With `PASTES_API_KEY` set, blocks longer than 5 lines are uploaded to
+  [pastes.io](https://pastes.io) (unlisted, deleted after a month) and the reply links to them. Its free plan allows
+  2 pastes every 5 minutes and 20 a day; past that, or without a key, the code stays in the message.
 - **Music from the chat**: the chatbot can join your voice channel and search, play, queue and control music
   (`@Niko pon algo de Bad Bunny`, `@Niko búscame canciones de lofi`, `@Niko salta esta`, `@Niko baja el volumen a 30`).
   See [Music tools](#music-tools-gemini-function-calling).
@@ -91,7 +91,7 @@ src/
 ├─ queues/idle.ts         Idle-disconnect scheduler: BullMQ delayed jobs (Redis) or timers
 ├─ chatbot/               ChatService (Gemini), HistoryRepository port (Mongo / memory),
 │                         DiscordReplier (REST-only, so it works outside the gateway process),
-│                         musicTools (Gemini function declarations), pastebin (uploads long code),
+│                         musicTools (Gemini function declarations), pastes (uploads long code to pastes.io),
 │                         securityPolicy (prompt-injection defense and limits on code)
 ├─ middlewares/           musicReady, inVoice, sameVoice, hasPlayer (passes the player via ctx.metadata)
 ├─ commands/              Slash commands (general/, music/, chatbot/)
