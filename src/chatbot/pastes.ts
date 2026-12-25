@@ -69,8 +69,7 @@ export async function shareCode(text: string, apiKey: string, onError: (error: u
             try {
                 const title = language ? `Código en ${language}` : 'Código';
                 const slug = await createPaste(apiKey, title, code, language.toLowerCase());
-                const raw = `[solo texto, para copiar](<${SITE}/raw/${slug}>)`;
-                return `${indent}📄 [${title}](<${SITE}/${slug}>) · ${raw} · disponible 1 mes`;
+                return `${indent}📄 [${title}](<${SITE}/${slug}>) · disponible 1 mes`;
             } catch (error) {
                 onError(error);
                 return block;
