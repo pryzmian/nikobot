@@ -2,11 +2,11 @@ import type { UsingClient } from 'seyfert';
 import { Emojis } from '../constants';
 import { countHumans } from './emptyChannel';
 import type { IdleReason } from './types';
-import { infoEmbed } from './ui';
+import { notice } from './ui';
 
 const MESSAGES: Record<IdleReason, string> = {
-    queueEnd: `${Emojis.stop} Left the voice channel after being idle.`,
-    empty: `${Emojis.stop} Left the voice channel because nobody was listening.`
+    queueEnd: `${Emojis.stop} Salí del canal de voz por inactividad.`,
+    empty: `${Emojis.stop} Salí del canal de voz porque nadie estaba escuchando.`
 };
 
 /** Runs when an idle timeout fires. Re-checks the condition, since things may have changed meanwhile. */
@@ -21,6 +21,6 @@ export async function disconnectIfIdle(client: UsingClient, guildId: string, rea
     await player.destroy({ reason: reason === 'empty' ? 'Player-Empty' : 'Player-Idle' });
 
     if (textId) {
-        await client.messages.write(textId, { embeds: [infoEmbed(MESSAGES[reason])] }).catch(() => null);
+        await client.messages.write(textId, notice(MESSAGES[reason])).catch(() => null);
     }
 }

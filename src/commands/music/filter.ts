@@ -1,43 +1,38 @@
-import type { Player } from 'hoshimi';
 import { Command, type CommandContext, createStringOption, Declare, Middlewares, Options } from 'seyfert';
-import { infoEmbed } from '../../music/ui';
-
-/** Each preset starts from a clean slate so presets never stack in surprising ways. */
-const PRESETS = {
-    off: async (_player: Player) => {},
-    nightcore: async (player: Player) => void (await player.filterManager.setNightcore()),
-    vaporwave: async (player: Player) => void (await player.filterManager.setVaporwave()),
-    bassboost: async (player: Player) =>
-        void (await player.filterManager.setEQBand([0.2, 0.15, 0.1, 0.05, 0].map((gain, band) => ({ band, gain })))),
-    karaoke: async (player: Player) => void (await player.filterManager.setKaraoke()),
-    tremolo: async (player: Player) => void (await player.filterManager.setTremolo({ frequency: 4, depth: 0.6 })),
-    '8d': async (player: Player) => void (await player.filterManager.set('rotation', { rotationHz: 0.2 }))
-} as const;
-
-type PresetName = keyof typeof PRESETS;
+import { Emojis } from '../../constants';
+import { applyFilter, FILTER_CHOICES, FILTER_PRESETS, type FilterChoice, filterLabel } from '../../music/filters';
+import { refreshNowPlaying } from '../../music/nowPlaying';
+import { filtersView, notice, v2 } from '../../music/ui';
 
 const options = {
     preset: createStringOption({
-        description: 'Audio filter to apply',
-        required: true,
-        choices: (Object.keys(PRESETS) as PresetName[]).map((name) => ({ name, value: name }))
+        description: 'Filter to apply right away (leave empty to open the filters panel)',
+        choices: FILTER_CHOICES.map((choice) => ({
+            name: choice === 'off' ? 'Off' : FILTER_PRESETS[choice].label,
+            value: choice
+        }))
     })
 };
 
-@Declare({ name: 'filter', description: 'Apply an audio filter preset', contexts: ['Guild'] })
+@Declare({ name: 'filter', description: 'Audio filters: open the panel or apply a preset', contexts: ['Guild'] })
 @Options(options)
 @Middlewares(['hasPlayer', 'sameVoice'])
 export default class FilterCommand extends Command {
     public override async run(ctx: CommandContext<typeof options, 'hasPlayer'>) {
         const { player } = ctx.metadata.hasPlayer;
-        const preset = ctx.options.preset as PresetName;
+        const preset = ctx.options.preset as FilterChoice | undefined;
+
+        if (!preset) return ctx.write(v2([await filtersView(player)]));
+
         await ctx.deferReply();
-
-        await player.filterManager.reset();
-        await PRESETS[preset](player);
-
-        await ctx.editOrReply({
-            embeds: [infoEmbed(preset === 'off' ? '🎛️ Filters cleared.' : `🎛️ Applied the **${preset}** filter.`)]
-        });
+        await applyFilter(player, preset);
+        await ctx.editOrReply(
+            notice(
+                preset === 'off'
+                    ? `${Emojis.filter} Filtros quitados.`
+                    : `${Emojis.filter} Filtro **${filterLabel(preset)}** aplicado.`
+            )
+        );
+        await refreshNowPlaying(ctx.client, player);
     }
 }

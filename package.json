@@ -19,6 +19,7 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@google/genai": "^3.12.0",
+    "@slipher/redis-adapter": "^0.0.9",
     "bullmq": "^6.8.0",
     "dotenv": "^18.0.10",
     "hoshimi": "^0.6.2",
@@ -36,7 +37,7 @@
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "pnpm@10.28.0",
+  "packageManager": "pnpm@12.31.0+sha512.90cdfee8c65ef9820815252693b0ca14d16bb15283fb5729d82b37dc33c46f69a0dc2539c0cca8a7f737a5a1e20a351d630611ce0809504f824daa7e36f4b9d0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pryzmian/nikobot.git"

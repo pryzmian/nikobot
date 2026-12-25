@@ -1,11 +1,17 @@
+import type { Worker } from 'bullmq';
 import { type HoshimiOptions, SearchSources } from 'hoshimi';
 import { type Client, createPlugin, type UsingClient } from 'seyfert';
 import { env } from '../env';
+import { fillAutoplay } from '../music/autoplay';
 import { disconnectIfIdle } from '../music/idle';
+import { MusicController } from '../music/MusicController';
 import { NikoHoshimi } from '../music/NikoHoshimi';
 import { RedisQueueStorage } from '../music/RedisQueueStorage';
 import { type IdleScheduler, QueuedIdleScheduler, TimerIdleScheduler } from '../queues/idle';
+import { createMusicToolWorker } from '../queues/musicTools';
 import { infrastructurePlugin } from './infrastructure';
+
+let musicToolWorker: Worker | undefined;
 
 /** `events.emit` is keyed by `CustomEvents`; the bridge forwards arbitrary Hoshimi event names. */
 type UntypedEmit = (name: string, ...args: readonly unknown[]) => Promise<void>;
@@ -38,7 +44,13 @@ export const musicPlugin = createPlugin({
                 },
                 queueOptions: {
                     maxHistory: 25,
-                    autoPlay: false, // toggled per guild with /autoplay (player.data "enabledAutoplay")
+                    autoPlay: false, // per guild: /autoplay sets player.data "autoplayMode" and "enabledAutoplay"
+                    // Runs when the queue ends and autoplay is on (normally the queue was already filled ahead in trackStart).
+                    autoplayFn: async (player, lastTrack) => {
+                        await fillAutoplay(player, lastTrack).catch((error: unknown) =>
+                            client.logger.warn('[music] Autoplay failed:', error)
+                        );
+                    },
                     ...(base.redis ? { storage: new RedisQueueStorage(base.redis) } : {})
                 },
                 playerOptions: {
@@ -57,6 +69,8 @@ export const musicPlugin = createPlugin({
                 options
             );
         },
+        /** `/play` and the chatbot's music tools share it. */
+        musicController: (base): MusicController => new MusicController(base as unknown as UsingClient),
         /** Delayed "leave if still idle" jobs: BullMQ with Redis (survives restarts), timers without. */
         musicIdle: (base): IdleScheduler =>
             env.REDIS_URL
@@ -69,8 +83,17 @@ export const musicPlugin = createPlugin({
         await client.musicIdle.start((guildId, reason) =>
             disconnectIfIdle(client as unknown as UsingClient, guildId, reason)
         );
+
+        // Music tool calls from standalone chat workers (CHAT_WORKER_MODE=external) arrive through Redis.
+        if (env.REDIS_URL) {
+            musicToolWorker = createMusicToolWorker(
+                env.REDIS_URL,
+                (call) => client.musicController.runTool(call),
+                (error) => client.logger.error('[music] Tool worker error:', error)
+            );
+        }
     },
     async teardown(client) {
-        await client.musicIdle.close();
+        await Promise.allSettled([client.musicIdle.close(), musicToolWorker?.close()]);
     }
 });

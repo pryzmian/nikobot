@@ -4,13 +4,19 @@ services:
   bot:
     build: .
     env_file: .env
+    # Keeps the command cache across rebuilds, so commands are only re-uploaded when they change.
+    volumes: [bot-cache:/app/.cache]
     environment:
       MONGODB_URI: mongodb://mongo:27017/nikobot
       REDIS_URL: redis://redis:6379
       NODELINK_HOST: nodelink
-      NODELINK_PORT: 2333
-      CHAT_WORKER_MODE: external
-    depends_on: [mongo, redis, nodelink]
+      NODELINK_PORT: 48549
+      NODELINK_PASSWORD: ${NODELINK_PASSWORD}
+      CHAT_WORKER_MODE: inline
+    depends_on: [mongo, redis]
+    networks:
+      - default
+      - nodelink
     restart: unless-stopped
 
   # Gemini replies from the BullMQ "niko-chat" queue. Scale with `docker compose up -d --scale chat-worker=3`:
@@ -25,14 +31,14 @@ services:
     depends_on: [mongo, redis]
     restart: unless-stopped
 
-  nodelink:
-    image: performanc/nodelink:latest
-    # Copy NodeLink's config.default.js to ./nodelink/config.js and set the same password as NODELINK_PASSWORD.
-    volumes:
-      - ./nodelink/config.js:/usr/src/app/config.js
-    ports:
-      - "2333:2333"
-    restart: unless-stopped
+  # nodelink:
+  #   image: performanc/nodelink:latest
+  #   # Copy NodeLink's config.default.js to ./nodelink/config.js and set the same password as NODELINK_PASSWORD.
+  #   volumes:
+  #     - ./nodelink/config.js:/usr/src/app/config.js
+  #   ports:
+  #     - "3000:3000"
+  #   restart: unless-stopped
 
   mongo:
     image: mongo:7
@@ -41,13 +47,20 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    # 8+: Seyfert's Redis cache adapter needs it.
+    image: redis:8-alpine
     # noeviction: BullMQ must never have its job keys evicted.
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     volumes: [redis-data:/data]
     ports: ["6379:6379"]
     restart: unless-stopped
 
+networks:
+  nodelink:
+    external: true
+    name: nodelink_default
+
 volumes:
+  bot-cache:
   mongo-data:
   redis-data:

@@ -1,6 +1,5 @@
 import { createEvent } from 'seyfert';
-import { Colors, Emojis } from '../../constants';
-import { infoEmbed, trackLink } from '../../music/ui';
+import { errorNotice, trackLink } from '../../music/ui';
 
 export default createEvent({
     data: { name: 'trackError' },
@@ -9,9 +8,10 @@ export default createEvent({
         if (!player.textId || !track) return;
 
         await client.messages
-            .write(player.textId, {
-                embeds: [infoEmbed(`${Emojis.error} Could not play ${trackLink(track)}, skipping it.`, Colors.Error)]
-            })
+            .write(
+                player.textId,
+                errorNotice(`No pude reproducir ${trackLink(track)}, la salto.`, { ephemeral: false })
+            )
             .catch(() => null);
     }
 });

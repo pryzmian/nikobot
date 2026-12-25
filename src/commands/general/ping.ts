@@ -1,6 +1,6 @@
 import { State } from 'hoshimi';
 import { Command, type CommandContext, Declare } from 'seyfert';
-import { infoEmbed } from '../../music/ui';
+import { notice } from '../../utils/messages';
 
 @Declare({ name: 'ping', description: 'Show the bot latency' })
 export default class PingCommand extends Command {
@@ -13,6 +13,6 @@ export default class PingCommand extends Command {
             `🎵 Music node: **${node ? `${node.id} (${node.state === State.Connected ? 'connected' : 'offline'})` : 'none'}**`
         ];
 
-        await ctx.write({ embeds: [infoEmbed(lines.join('\n'))] });
+        await ctx.write(notice(lines.join('\n')));
     }
 }

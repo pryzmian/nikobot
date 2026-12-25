@@ -1,6 +1,5 @@
 import { Command, type CommandContext, createStringOption, Declare, Middlewares, Options } from 'seyfert';
-import { Colors, Emojis } from '../../constants';
-import { formatDuration, infoEmbed } from '../../music/ui';
+import { errorNotice, formatDuration, notice } from '../../music/ui';
 
 /** Parses `90`, `1:30` or `1:02:03` into milliseconds. */
 function parseTimestamp(input: string): number | null {
@@ -23,20 +22,13 @@ export default class SeekCommand extends Command {
         const position = parseTimestamp(ctx.options.position);
 
         if (!track.info.isSeekable) {
-            return ctx.write({ embeds: [infoEmbed(`${Emojis.error} This track can't be seeked.`, Colors.Error)] });
+            return ctx.write(errorNotice('No se puede adelantar ni retroceder esta canción.'));
         }
         if (position === null || position > track.info.length) {
-            return ctx.write({
-                embeds: [
-                    infoEmbed(
-                        `${Emojis.error} Use a time between 0:00 and ${formatDuration(track.info.length)}.`,
-                        Colors.Error
-                    )
-                ]
-            });
+            return ctx.write(errorNotice(`Usa un tiempo entre 0:00 y ${formatDuration(track.info.length)}.`));
         }
 
         await player.seek(position);
-        await ctx.write({ embeds: [infoEmbed(`⏩ Jumped to **${formatDuration(position)}**.`)] });
+        await ctx.write(notice(`⏩ Saltando a **${formatDuration(position)}**.`));
     }
 }

@@ -3,23 +3,23 @@ import { createMiddleware } from 'seyfert';
 
 /** Ensures the author is in a voice channel. Exposes the channel id on `ctx.metadata.inVoice`. */
 export const inVoice = createMiddleware<{ channelId: string }>(async ({ context, next, stop }) => {
-    if (!context.guildId || !context.member) return stop('This command can only be used in a server.');
+    if (!context.guildId || !context.member) return stop('Esto solo funciona en un servidor.');
 
     const state = await context.client.cache.voiceStates?.get(context.member.id, context.guildId);
-    if (!state?.channelId) return stop('You need to be in a voice channel.');
+    if (!state?.channelId) return stop('Tienes que estar en un canal de voz.');
 
     next({ channelId: state.channelId });
 });
 
 /** If the bot already has a player in this guild, the author must share its voice channel. */
 export const sameVoice = createMiddleware<void>(async ({ context, next, stop }) => {
-    if (!context.guildId || !context.member) return stop('This command can only be used in a server.');
+    if (!context.guildId || !context.member) return stop('Esto solo funciona en un servidor.');
 
     const player = context.client.music.getPlayer(context.guildId);
     if (!player?.voiceId) return next();
 
     const state = await context.client.cache.voiceStates?.get(context.member.id, context.guildId);
-    if (state?.channelId !== player.voiceId) return stop(`You need to be in <#${player.voiceId}> to do that.`);
+    if (state?.channelId !== player.voiceId) return stop(`Tienes que estar en <#${player.voiceId}> para hacer eso.`);
 
     next();
 });
@@ -28,12 +28,13 @@ export const sameVoice = createMiddleware<void>(async ({ context, next, stop }) 
 export const hasPlayer = createMiddleware<{ player: Player; track: Track }>(({ context, next, stop }) => {
     const player = context.guildId ? context.client.music.getPlayer(context.guildId) : undefined;
     const track = player?.queue.current;
-    if (!player || !track) return stop('Nothing is playing right now.');
+    if (!player || !track) return stop('No hay nada sonando ahora mismo.');
     next({ player, track });
 });
 
 /** Requires the music node to be connected. */
 export const musicReady = createMiddleware<void>(({ context, next, stop }) => {
-    if (!context.client.music.isUsable()) return stop('The music node is not available right now, try again later.');
+    if (!context.client.music.isUsable())
+        return stop('El servidor de música no está disponible ahora mismo. Inténtalo más tarde.');
     next();
 });

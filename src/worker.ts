@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
 import { ApiHandler, Logger } from 'seyfert';
-import { chatWorkerOptions, createChatJobDeps, createChatService } from './chatbot/factory';
+import { chatWorkerOptions, createChatJobDeps, createChatService, verifyGemini } from './chatbot/factory';
 import { env } from './env';
 import { createChatWorker } from './queues/chat';
+import { QueuedMusicTools } from './queues/musicTools';
 
 /**
  * Standalone chat worker: `pnpm worker` (set CHAT_WORKER_MODE=external on the bot).
@@ -20,9 +21,14 @@ async function main() {
     await mongoose.connect(env.MONGODB_URI);
     logger.info('Connected to MongoDB');
 
+    const chatbot = createChatService(logger);
+    await verifyGemini(chatbot, logger);
+
     const rest = new ApiHandler({ token: env.DISCORD_TOKEN });
+    // Music tool calls are run by the bot (it owns the voice connections); this worker only forwards them.
+    const musicTools = new QueuedMusicTools(env.REDIS_URL);
     const worker = createChatWorker(
-        createChatJobDeps(createChatService(), rest, logger),
+        createChatJobDeps(chatbot, rest, logger, musicTools),
         chatWorkerOptions(env.REDIS_URL)
     );
     await worker.waitUntilReady();
@@ -32,6 +38,7 @@ async function main() {
         process.once(signal, async () => {
             logger.info(`Received ${signal}, finishing active jobs...`);
             await worker.close();
+            await musicTools.close();
             await mongoose.disconnect();
             process.exit(0);
         });
