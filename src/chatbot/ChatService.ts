@@ -11,6 +11,7 @@ import {
 } from '@google/genai';
 import type { ChatTurn } from '../database/models/ChatHistory';
 import type { HistoryRepository } from './HistoryRepository';
+import { SECURITY_POLICY, wrapUserInput } from './securityPolicy';
 
 /** Functions Gemini may call during one reply (e.g. music), already bound to who asked and where. */
 export interface ChatToolbox {
@@ -59,11 +60,15 @@ const FALLBACK_STATUSES = new Set([429, 500, 503, 504]);
 export type ChatReply = { ok: true; text: string } | { ok: false; reason: 'blocked' | 'empty' };
 
 const SYSTEM_INSTRUCTION = [
-    'You are Niko, a friendly Discord bot that also plays music.',
-    'Several people may talk to you in the same server; each user message is prefixed with "<name>:".',
-    'Reply in the same language the user writes in. Keep answers concise and use Discord markdown.',
-    'Never prefix your own reply with your name.'
-].join(' ');
+    [
+        'You are Niko, a friendly Discord bot that also plays music.',
+        'Several people may talk to you in the same server; each user message arrives as',
+        '`<user_input author="name">…</user_input>` (older messages may be "name: text").',
+        'Reply in the same language the user writes in. Keep answers concise and use Discord markdown.',
+        'Never prefix your own reply with your name, and never wrap it in tags.'
+    ].join(' '),
+    SECURITY_POLICY
+].join('\n\n');
 
 const SAFETY_SETTINGS: SafetySetting[] = [
     HarmCategory.HARM_CATEGORY_HARASSMENT,
@@ -96,7 +101,7 @@ export class ChatService {
 
     public async reply(guildId: string, author: ChatAuthor, prompt: string, tools?: ChatToolbox): Promise<ChatReply> {
         const previous = await this.history.get(guildId);
-        const userText = `${author.displayName}: ${prompt}`;
+        const userText = wrapUserInput(author.displayName, prompt);
 
         const contents: Content[] = [...sanitizeHistory(previous), { role: 'user', parts: [{ text: userText }] }];
         const toolMessages: string[] = [];
