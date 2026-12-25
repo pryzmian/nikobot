@@ -41,6 +41,8 @@ const schema = z.object({
                 .filter((model) => model && model !== 'none')
         ),
     CHATBOT_HISTORY_LIMIT: z.coerce.number().int().positive().default(30),
+    /** Pastebin developer key: long code goes there and the reply links to it. Unset: it stays in the message. */
+    PASTEBIN_API_KEY: z.string().optional(),
     /** `inline`: the bot process also runs the chat worker. `external`: run `pnpm worker` separately. */
     CHAT_WORKER_MODE: z.enum(['inline', 'external']).default('inline'),
     CHAT_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),

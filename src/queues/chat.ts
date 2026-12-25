@@ -36,6 +36,8 @@ export interface ChatJobDeps {
     discord: ChatDiscordPort;
     /** Lets the chatbot play music. Without it the chatbot can only talk. */
     musicTools?: MusicToolPort;
+    /** Replaces long code blocks with links to them. Never throws. Without it the code stays in the message. */
+    shareCode?: (text: string) => Promise<string>;
     logger: { info(...args: unknown[]): void; warn(...args: unknown[]): void; error(...args: unknown[]): void };
 }
 
@@ -49,8 +51,8 @@ const MESSAGES = {
  * Generates the answer and posts it. Throws on failures so the caller can retry.
  *
  * Generating (Gemini + history write) and delivering (Discord) are checkpointed separately:
- * once an answer exists it is saved with `save`, and each posted chunk advances `deliveredChunks`.
- * A retry caused by a Discord error resumes delivery instead of generating and storing a second answer.
+ * once an answer exists (its long code already uploaded) it is saved with `save`, and each posted chunk advances
+ * `deliveredChunks`. A retry caused by a Discord error resumes delivery instead of generating a second answer.
  */
 export async function processChatJob(
     data: ChatJobData,
@@ -65,7 +67,7 @@ export async function processChatJob(
             const reply = await deps.chatbot.reply(data.guildId, data.author, data.prompt, musicToolbox(data, deps));
             progress = {
                 generated: reply.ok
-                    ? { text: reply.text, result: 'replied' }
+                    ? { text: deps.shareCode ? await deps.shareCode(reply.text) : reply.text, result: 'replied' }
                     : { text: MESSAGES[reply.reason], result: reply.reason },
                 deliveredChunks: 0
             };
