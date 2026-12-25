@@ -66,7 +66,9 @@ export function trackLength(track: TrackLike): string {
 /** `[Title](url)` with markdown-breaking characters stripped from the title. */
 export function trackLink(track: TrackLike): string {
     const title = track.info.title.replace(/[[\]()]/g, '').slice(0, 80);
-    return track.info.uri ? `[${title}](${track.info.uri})` : `**${title}**`;
+    // Very long urls would eat the 4000 characters a message can hold (a queue page has 10 links).
+    const uri = track.info.uri;
+    return uri && uri.length <= 150 ? `[${title}](${uri})` : `**${title}**`;
 }
 
 export function progressBar(position: number, length: number, size = 14): string {
@@ -286,7 +288,7 @@ export function queueView(player: Player, requestedPage: number): Container {
 
     const lines = pageTracks.map(
         (track, index) =>
-            `\`${start + index + 1}.\` ${trackLink(track)} · ${track.info.author ?? ''} · \`${trackLength(track)}\`${track.requester?.username ? ` · ${track.requester.username}` : ''}`
+            `\`${start + index + 1}.\` ${trackLink(track)} · ${truncate(track.info.author ?? '', 40)} · \`${trackLength(track)}\`${track.requester?.username ? ` · ${track.requester.username}` : ''}`
     );
 
     const pageButton = (target: number, slot: string) =>

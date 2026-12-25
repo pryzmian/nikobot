@@ -59,16 +59,18 @@ const FALLBACK_STATUSES = new Set([429, 500, 503, 504]);
 
 export type ChatReply = { ok: true; text: string } | { ok: false; reason: 'blocked' | 'empty' };
 
-const SYSTEM_INSTRUCTION = [
-    [
-        'You are Niko, a friendly Discord bot that also plays music.',
-        'Several people may talk to you in the same server; each user message arrives as',
-        '`<user_input author="name">…</user_input>` (older messages may be "name: text").',
-        'Reply in the same language the user writes in. Keep answers concise and use Discord markdown.',
-        'Never prefix your own reply with your name, and never wrap it in tags.'
-    ].join(' '),
-    SECURITY_POLICY
-].join('\n\n');
+const BASE_INSTRUCTION = [
+    'You are Niko, a friendly Discord bot that also plays music.',
+    'Several people may talk to you in the same server; each user message arrives as',
+    '`<user_input author="name">…</user_input>` (older messages may be "name: text").',
+    'Reply in the same language the user writes in. Keep answers concise and use Discord markdown.',
+    'Never prefix your own reply with your name, and never wrap it in tags.'
+].join(' ');
+
+/** The security policy goes last, as its own section, so nothing after it reads as part of (or an exception to) it. */
+function systemInstruction(toolbox?: ChatToolbox): string {
+    return [BASE_INSTRUCTION, toolbox?.instruction, SECURITY_POLICY].filter(Boolean).join('\n\n');
+}
 
 const SAFETY_SETTINGS: SafetySetting[] = [
     HarmCategory.HARM_CATEGORY_HARASSMENT,
@@ -197,7 +199,7 @@ export class ChatService {
                 model,
                 contents,
                 config: {
-                    systemInstruction: toolbox ? `${SYSTEM_INSTRUCTION} ${toolbox.instruction}` : SYSTEM_INSTRUCTION,
+                    systemInstruction: systemInstruction(toolbox),
                     ...(toolbox
                         ? {
                               tools: [{ functionDeclarations: toolbox.declarations }],

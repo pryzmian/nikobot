@@ -1,6 +1,7 @@
 import type { Player } from 'hoshimi';
 import { ComponentCommand, type ComponentContext, Middlewares } from 'seyfert';
 import { CustomIds } from '../constants';
+import { stopRepeatingTrack } from '../music/actions';
 import { refreshNowPlaying } from '../music/nowPlaying';
 import { errorNotice, queueView, trackKey, v2 } from '../music/ui';
 
@@ -38,6 +39,7 @@ export default class QueueSelects extends ComponentCommand {
 
         if (action === 'jump') {
             // `to: n` skips n tracks: to land on the track at index i, skip i + 1 (the current one included).
+            stopRepeatingTrack(player);
             await player.skip({ to: positions[0] + 1, throwError: false });
             await ctx.update(v2([queueView(player, 1)]));
             return;

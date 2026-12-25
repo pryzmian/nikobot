@@ -10,9 +10,11 @@ const MIN_MAJOR_VERSION = 8;
  * and entries of guilds the bot left while offline don't linger. Needs Redis 8 or newer.
  */
 export class RedisCache extends RedisAdapter {
-    public constructor(url: string) {
+    public constructor(url: string, onError: (error: unknown) => void) {
         // No dots in the namespace: Seyfert uses them to separate key segments.
         super({ redisOptions: { url }, namespace: 'niko-cache' });
+        // node-redis reconnects by itself, but an 'error' event without a listener would crash the whole bot.
+        this.client.on('error', onError);
     }
 
     public override async start(): Promise<void> {
@@ -47,7 +49,7 @@ export async function createRedisCache(
             return null;
         }
         logger.info(`[infra] Seyfert cache: Redis ${version}`);
-        return new RedisCache(url);
+        return new RedisCache(url, (error) => logger.warn('[infra] Seyfert cache: Redis connection error:', error));
     } catch (error) {
         logger.warn('[infra] Could not reach Redis for the Seyfert cache: cache kept in memory.', error);
         return null;

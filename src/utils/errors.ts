@@ -17,7 +17,10 @@ export async function onCommandRunError(ctx: AnyCommandContext, error: unknown):
 
 export async function onComponentRunError(ctx: ComponentContext, error: unknown): Promise<void> {
     ctx.client.logger.error(`[component:${ctx.customId}]`, error);
-    await errorReply(ctx, 'Algo salió mal al procesar esta acción.');
+    const reply = errorNotice('Algo salió mal al procesar esta acción.');
+    // Once acknowledged, "editing the reply" would overwrite the player or queue message itself: answer apart.
+    const acknowledged = ctx.interaction.replied || ctx.interaction.deferred;
+    await (acknowledged ? ctx.followup(reply) : ctx.write(reply)).catch(() => null);
 }
 
 /** A middleware called `stop('reason')`: show the reason to the user. */

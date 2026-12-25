@@ -56,7 +56,7 @@ export const MUSIC_TOOL_INSTRUCTION = [
     '(it joins their voice channel by itself); do not ask for confirmation.',
     'Use search_music only when they want to see options; to play one of the results, pass its url to play_music.',
     'Use control_music to pause, resume, skip, go back, stop or shuffle, set_volume for the volume,',
-    'and get_music_queue to say what is playing.',
+    'set_autoplay for what plays when the queue ends, and get_music_queue to say what is playing.',
     'Base your answer on the tool result: if ok is false, explain its message to the user; never claim something',
     'played or changed unless the tool said so. Keep confirmations short and do not repeat full URLs.'
 ].join(' ');

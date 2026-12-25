@@ -49,7 +49,7 @@ export function filterLabel(choice: FilterChoice): string {
     return choice === 'off' ? 'ninguno' : FILTER_PRESETS[choice].label;
 }
 
-/** The preset playing now (stored on the player, so it survives restarts with the rest of `player.data`). */
+/** The preset playing now, as stored on the player. */
 export async function activeFilter(player: Player): Promise<FilterChoice> {
     const stored = await player.data.get('activeFilter');
     return stored && isFilterChoice(stored) ? stored : 'off';

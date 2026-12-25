@@ -92,20 +92,36 @@ export async function removeQueuedAutoplay(player: Player): Promise<number> {
 const NOISE =
     /\b(official|video|music|audio|lyrics?|letra|visuali[sz]er|hd|hq|4k|remaster(ed)?|explicit|clip|oficial|en vivo|live|version|mv)\b/g;
 
-/** "Bad Bunny - Tití Me Preguntó (Official Video)" → "titi me pregunto": the same song across uploads. */
-export function songKey(info: TrackInfoLike): string {
-    const artist = primaryArtist(info.author ?? '');
-    return info.title
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[([{].*?[)\]}]/g, ' ')
-        .replace(/\b(feat|ft|prod)\b\.?.*$/g, ' ')
-        .replace(artist ? new RegExp(`^\\s*${escapeRegExp(artist)}\\s*[-–—:|]`) : /$^/, ' ')
-        .replace(/^.*?\s[-–—]\s/, ' ')
+/** A " - …" ending that only describes the recording: "Remastered 2011", "Remix", "Live". */
+const DESCRIPTOR = /^(\s|\d{4}|remix|edit|radio|extended|acoustic|acustico|mix|single|album|mono|stereo)*$/;
+
+function clean(text: string): string {
+    return text
         .replace(NOISE, ' ')
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim();
+}
+
+/**
+ * The same song across uploads: "Bad Bunny - Tití Me Preguntó (Official Video)" → "titi me pregunto",
+ * "Bohemian Rhapsody - Remastered 2011" → "bohemian rhapsody".
+ */
+export function songKey(info: TrackInfoLike): string {
+    const title = info.title
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    const parts = title
+        .replace(/[([{].*?[)\]}]/g, ' ')
+        .replace(/\b(feat|ft|prod)\b\.?.*$/g, ' ')
+        .split(/\s[-–—]\s/);
+
+    // "Artist - Song" or "Song - Remastered 2011": drop trailing descriptions, then the artist in front.
+    while (parts.length > 1 && DESCRIPTOR.test(clean(parts[parts.length - 1] ?? ''))) parts.pop();
+    if (parts.length > 1) parts.shift();
+
+    // Titles made only of such words ("Live", "Video") keep them: an empty key would match nothing.
+    return clean(parts.join(' ')) || title.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 /** "Bad Bunny, Jhay Cortez - Topic" → "bad bunny". */
@@ -119,10 +135,6 @@ export function primaryArtist(author: string): string {
         .split(/,|&|\bx\b|\bfeat\.?|\bft\.?|\bwith\b|\by\b/)[0]
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim();
-}
-
-function escapeRegExp(text: string): string {
-    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 // ── Session memory ───────────────────────────────────────────────────────────
@@ -241,7 +253,9 @@ export async function fillAutoplay(player: Player, seed: TrackLike | null): Prom
         if (!picks.includes(track)) picks.push(track);
     }
 
-    if (picks.length) await player.queue.add(picks);
+    // The search took a while: the mode may have changed, the player stopped, or something else been queued.
+    if (!picks.length || player.destroyed || player.queue.size || (await getAutoplayMode(player)) !== mode) return 0;
+    await player.queue.add(picks);
     return picks.length;
 }
 

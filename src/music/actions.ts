@@ -1,5 +1,10 @@
-import type { Player } from 'hoshimi';
+import { LoopMode, type Player } from 'hoshimi';
 import { noteSkip } from './autoplay';
+
+/** While a track repeats, Hoshimi queues it again when it ends, even if skipped: moving on turns that off. */
+export function stopRepeatingTrack(player: Player): void {
+    if (player.loop === LoopMode.Track) player.setLoop(LoopMode.Off);
+}
 
 /**
  * Player operations shared by slash commands and the now-playing buttons,
@@ -8,6 +13,7 @@ import { noteSkip } from './autoplay';
 export const PlayerActions = {
     async skip(player: Player): Promise<string> {
         await noteSkip(player);
+        stopRepeatingTrack(player);
         const autoplay = Boolean(await player.data.get('enabledAutoplay'));
         if (!player.queue.size && !autoplay) {
             await player.stop({ destroy: false });
